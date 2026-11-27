@@ -1980,7 +1980,8 @@ async fn guarded_tool_observed(state: &AppState, engine: &str, id: &str, name: &
         return (Err(anyhow::anyhow!(reason)), false);
     }
     // Missing undo bookkeeping must never bypass the actual permission gate.
-    if id.is_empty() {
+    // Direct Chat runs pass an id only for Stop; they have no checkpoint task.
+    if id.is_empty() || byok_chat::is_untracked_run(id) {
         let (outcome, observed) = checkpoint_tool_bounded(state, engine, id, name, args, budget).await;
         let succeeded = match &outcome {
             Ok(out) => observed != Some(false) && !telemetry::output_indicates_error(name, &out.text),
@@ -2113,7 +2114,9 @@ async fn checkpoint_tool_inner_res(state: &AppState, engine: &str, id: &str, nam
         let (text,images)=state.addons.lock().await.call_tool(name,args.clone()).await?;
         return Ok((McpOutput{text,images}, None));
     }
-    if id.is_empty() {
+    if id.is_empty() || byok_chat::is_untracked_run(id) {
+        // Tag Direct Chat commands with the run id so Stop ends their background jobs.
+        if !id.is_empty() && name == "run_command" { args["_plazcode_checkpoint"] = serde_json::json!(id); }
         return match engine {
             "local" if name == "run_command" => match workspace::tool_run_command_observed(&state.workspace, &args).await {
                 Ok((text, success)) => Ok((McpOutput { text, images: Vec::new() }, Some(success))),

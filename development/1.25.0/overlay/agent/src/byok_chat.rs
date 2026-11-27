@@ -2493,6 +2493,13 @@ async fn gather_tools_for_mode(state: &AppState, mode: &str) -> Vec<Value> {
     tools
 }
 
+/// Direct Chat and Ask PlazCode run ids (`run_<hex>`, `askrun_<hex>`). Tools get
+/// this id so Stop can cancel them, but these runs never open an undo checkpoint
+/// (checkpoint ids look like `<pid>-<nanos>`), so the tool path must not look one up.
+pub(crate) fn is_untracked_run(id: &str) -> bool {
+    id.starts_with("run_") || id.starts_with("askrun_")
+}
+
 fn is_local_workspace_tool(name: &str) -> bool {
     matches!(
         name,
@@ -6174,6 +6181,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn direct_chat_tools_run_without_an_undo_checkpoint() {
+        // Direct Chat passes its run id (for Stop) but never opens an undo
+        // checkpoint, so tools must not fail with "Task checkpoint not found".
+        let (state, folder) = test_app_state(false);
+        for run_id in ["run_0123456789abcdef", "askrun_0123456789abcdef"] {
+            for (name, args) in [("workspace_info", json!({})), ("list_directory", json!({"path": "."}))] {
+                let (status, output) = execute_bridged_tool(&state, run_id, "local", name, args, false, false).await;
+                assert_eq!(status, "ok", "{run_id} {name}: {output}");
+                assert!(!output.contains("checkpoint not found"), "{output}");
+            }
+        }
+        assert!(crate::byok_chat::is_untracked_run("run_0123456789abcdef"));
+        assert!(!crate::byok_chat::is_untracked_run("1234-5678901234"));
+        assert!(!crate::byok_chat::is_untracked_run(""));
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[tokio::test]
     async fn chat_send_blocks_roblox_mode_when_studio_disconnected() {
         let (state, folder) = test_app_state(false);
         assert!(!is_studio_connected(&state));
@@ -6243,8 +6268,10 @@ mod tests {
 
         let (screen_tools, screen_client) = ask_tools_for(Some(&screen), true);
         assert!(!screen_client);
-        assert!(screen_tools.iter().any(|t| t["name"] == "screen_capture"));
-        assert!(screen_tools.iter().any(|t| t["name"] == "mouse_click"));
+        // Screen control exists only where the workspace catalog offers it (not on Linux).
+        let has = |name: &str| workspace::catalog().iter().any(|t| t["name"] == name);
+        assert_eq!(screen_tools.iter().any(|t| t["name"] == "screen_capture"), has("screen_capture"));
+        assert_eq!(screen_tools.iter().any(|t| t["name"] == "mouse_click"), has("mouse_click"));
         assert!(!screen_tools.iter().any(|t| t["name"] == "run_command"));
 
         let sys = ask_system_prompt(Some(&tab), false, None);
