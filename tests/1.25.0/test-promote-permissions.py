@@ -218,7 +218,8 @@ sys.path.insert(0,str(promotion.ROOT))
 from publish_release import notes
 from release_feed import compact_feed,encode
 _,body=notes({'version':entry['version'],'release_notes':[entry]})
-assert len(body.encode('utf-16-le'))//2<2000
+# 1.25.0 owner exception: long notes allowed only with github.long_release_notes (hard cap 100,000).
+assert len(body.encode('utf-16-le'))//2<(100000 if entry['github'].get('long_release_notes') else 2000)
 assert len(encode(compact_feed({'version':entry['version']},[entry])))<48*1024
 print('PASS factual GitHub release copy stays below 2000 UTF-16 units and the compact feed budget.')
 

@@ -4,7 +4,7 @@ updated: 2026-10-28
 ---
 # Releasing
 
-**Current (2026-11-21): 1.24.36 published** (validation 44936501888 on `137838e6`, publish 44941406099 from `release/1.24.36-publish`, pin commit `11798940`). The next version needs the new-version checklist. The steps below were written for 1.24.30: read every `1.24.30` in them as the current version.
+**Current (2026-11-28): 1.25.0 published** (see its record at the bottom). Previous: 1.24.36 (validation 44936501888 on `137838e6`, publish 44941406099 from `release/1.24.36-publish`, pin commit `11798940`). The next version needs the new-version checklist. The steps below were written for 1.24.30: read every `1.24.30` in them as the current version.
 
 Official releases live in the public repo `stoveez/PlazCode`, branch `main`: only zips and the feeds. They are prepared and published from the private repo, branch `release/1.24.30-publish`, by the workflow `publish-1.24.30.yml`. Nothing is rebuilt at publish time. Private `main` is the old line and is not used for releases.
 
@@ -53,3 +53,6 @@ Owner said "release the update". Copied `development/1.24.34` to `development/1.
 
 ## 1.24.36 publication record (2026-11-21)
 Owner: "just publish upd again, no need to test" (no separate test build). Same copy method as 1.24.35 (1.24.36 -> 1.24.37 first, then 1.24.35 -> 1.24.36, plus the escaped `1\.24\.35` regex spots). Contents: Windows taskbar fix (NOW 37) and Roblox Studio through TuxBlox on Linux (NOW 38). Release notes 1,408 characters, shown to the owner first. Validation 44936501888 on `137838e6` green first try; publish 44941406099 green; public commit `e1ec6a0`. Feeds read 1.24.36; sha256 of the Windows (53,813,680 bytes), Mac (56,299,634) and Linux (51,019,630) downloads match. Dev merged `origin/main` with `-s ours`.
+
+## 1.25.0 publication record (2026-11-28)
+Owner: "do the necessary tests and release the update" with notes covering everything since 1.24.36 (5,302 characters, the one-time exception: `github.long_release_notes`, see release-format.md; the limit is back to 1,999 for later releases). Contents: TypeScript rewrite, Direct Chat, Studio Dock, new AI sites, Skills/Workshop, accounts, Hyper look, experimental DeepSeek Anti-Ban Shield, 64 bug fixes. First validation on `f802e6a7` (run 46178075032) failed one ChatGPT browser test (flaky); the notes commit `1bb3a2d3` passed fully (run 46182438240: Windows, Mac, Linux, browsers, release-check). Publish 46186696787 from `release/1.25.0-publish` (pin commit `7e476c5d`; the promote test now allows long notes only with the flag) green; public commit `3934511`. Feeds read 1.25.0; sha256 of the Windows (45,927,674 bytes), Mac (49,604,220) and Linux (44,086,682) downloads match. Release page not opened from the session (no GitHub API access); check it by eye.
