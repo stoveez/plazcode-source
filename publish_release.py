@@ -17,8 +17,13 @@ def fetch(url):
     if len(data)>64*1024*1024: raise ValueError('Release download exceeds 64 MB')
     return data
 
-def checked_release_body(body):
+def checked_release_body(body,long_notes=False):
     characters=len(body.encode('utf-16-le'))//2
+    # Owner exception (2026-11-28, 1.25.0 only): an entry may set github.long_release_notes to publish notes
+    # longer than 1,999 characters. GitHub's own limit is 125,000, so stay well under it. Default stays 1,999.
+    if long_notes:
+        if characters>=100000:raise ValueError(f'GitHub release description is {characters} characters; the hard limit is 100,000.')
+        return body
     if characters>=2000:
         raise ValueError(f'GitHub release description is {characters} characters; shorten it to at most 1999. Use the entry github fields for a concise release-only summary; keep full details in the changelog.')
     return body
@@ -38,7 +43,7 @@ def notes(feed):
             '- Manual downloads: PlazCode-'+version+'.zip for Windows, PlazCode-macOS-'+version+'.zip for Mac, PlazCode-Linux-'+version+'.tar.gz for Linux, or PlazCode-Firefox-'+version+'.zip for Firefox.',
             '- Reload your extension and refresh your AI tabs. Firefox users: reload the temporary add-on after restarting Firefox.',
             '- Your settings, memory and connections are kept.']
-    return 'PlazCode '+version+': '+entry['title'],checked_release_body('\n'.join(lines)+'\n')
+    return 'PlazCode '+version+': '+entry['title'],checked_release_body('\n'.join(lines)+'\n',bool(entry.get('long_release_notes')))
 
 def validate_archive(data,version,platform="windows"):
     with zipfile.ZipFile(io.BytesIO(data)) as archive:

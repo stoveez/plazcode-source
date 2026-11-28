@@ -44,5 +44,8 @@ Where it goes in the repo: the `github` block of `development/1.24.25/release-en
 
 **Latest licensing decision (2026-11-01, supersedes earlier GPL-gap status):** owner confirmed ownership of all first-party code and rejected future GPL terms. First-party 1.24.30 is now proprietary (LICENSE / LicenseRef-PlazCode-Proprietary); current headers/Rust metadata/root/browser notices updated, normal user content/use retained. Old GPL releases and third-party licences remain. Root package notices now come from current source; dependency notices ship in runtime. No source ZIP distribution; no Luraph. See license-and-branding-review.md. Full replacement validation/test ZIPs pending.
 
+## One-time exception for 1.25.0 (owner, 2026-11-28)
+The owner lifted the 2,000-character limit for the 1.25.0 release only. `publish_release.py` allows a longer description only when the entry has `github.long_release_notes: true` (hard cap 100,000); without that flag the 1,999 limit still applies. Do not set the flag for later releases unless the owner says so again.
+
 ## Show release notes before every release (owner, 2026-11-02)
 Before any real release, send the owner the exact release-note text intended for it, in the required format, before publishing. If the text changes, show the revised text first. Keep it under 2,000 UTF-16 characters and use the actual publisher formatter when drafting. A request for a draft or a test build does not authorize publishing. This standing rule applies to every future release.
