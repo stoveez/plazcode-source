@@ -17,7 +17,7 @@ const WorkshopUI = require("./core/workshop-ui.js");
   const mainRs = fs.readFileSync("agent/src/main.rs", "utf8");
   for (const route of [
     "/api/workshop/catalog", "/api/workshop/install", "/api/workshop/upload", "/api/workshop/export", "/api/workshop/scan", "/api/workshop/rate", "/api/workshop/report",
-    "/api/owner/status", "/api/owner/unlock", "/api/owner/lock", "/api/owner/users", "/api/owner/users/ban", "/api/owner/users/unban", "/api/owner/users/remove", "/api/owner/workshop/skills", "/api/owner/workshop/action",
+    "/api/owner/status", "/api/owner/unlock", "/api/owner/lock", "/api/owner/users", "/api/owner/users/ban", "/api/owner/users/unban", "/api/owner/users/remove", "/api/owner/users/reset-password", "/api/owner/workshop/skills", "/api/owner/workshop/action",
   ]) {
     assert(mainRs.includes(route), "main.rs wires " + route);
   }
@@ -188,6 +188,11 @@ const WorkshopUI = require("./core/workshop-ui.js");
       if (target) { target.banned = true; target.online = false; target.ban_reason = body.reason; }
       return { ok: true, banned: true };
     }
+    if (url === "/api/owner/users/reset-password") {
+      const target = ownerUsersState.find((u) => u.id === body.id);
+      if (target) { target.password_reset_pending = true; target.password_reset_expires_at = 1795500000000; }
+      return { ok: true, id: body.id, username: target?.username || "", temporary_password: "K7QM-2HXP-9RTA", expires_at: 1795500000000 };
+    }
     if (url === "/api/owner/users/unban") {
       const target = ownerUsersState.find((u) => u.id === body.id);
       if (target) { target.banned = false; target.ban_reason = ""; }
@@ -307,6 +312,20 @@ const WorkshopUI = require("./core/workshop-ui.js");
   wq('[data-ws-grant-revoke="uid:PC-AAAA-BBBB"]').click();
   await new Promise((r) => setTimeout(r, 20));
   assert(wsCalls.some((c) => c.url === "/api/owner/grants/revoke" && c.body?.target_key === "uid:PC-AAAA-BBBB"));
+
+  // Reset Password: confirm, then the temporary password is shown once with Copy and Done
+  wq('[data-ws-user-reset="u-1"]').click();
+  assert.match(wq('[data-ws="owner-users-list"]').textContent, /Only do this after you have checked it is really them/);
+  assert(!wsCalls.some((c) => c.url === "/api/owner/users/reset-password"), "nothing is reset before the owner confirms");
+  wq('[data-ws-user-reset-confirm="u-1"]').click();
+  await new Promise((r) => setTimeout(r, 30));
+  assert(wsCalls.some((c) => c.url === "/api/owner/users/reset-password" && c.body.id === "u-1"));
+  assert(wq('[data-ws-temp-password="u-1"]'), "temporary password box shown under that user");
+  assert.match(wq('[data-ws-temp-password="u-1"]').textContent, /K7QM-2HXP-9RTA/);
+  assert.match(wq('[data-ws="owner-users-list"]').textContent, /Temporary password set/);
+  [...wq('[data-ws-temp-password="u-1"]').querySelectorAll("button")].find((b) => b.textContent === "Done").click();
+  assert.equal(wq('[data-ws-temp-password="u-1"]'), null, "Done hides the temporary password");
+  assert(!wq('[data-ws="owner-users-list"]').textContent.includes("K7QM-2HXP-9RTA"), "the temporary password is not shown again");
 
   // Ban confirmation + Remove confirmation
   wq('[data-ws-user-ban="u-1"]').click();

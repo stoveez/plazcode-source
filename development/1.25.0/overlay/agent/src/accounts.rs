@@ -215,26 +215,29 @@ impl Manager {
   if !status.is_success(){
    crate::events::record("app","warn","account.service","Account request did not finish",json!({"path":path,"status":status.as_u16()}));
    let message=value["error"].as_str().unwrap_or("The account service could not finish this request.").chars().take(240).collect::<String>();
-   let code=if status.as_u16()==403&&(value["terminated"].as_bool()==Some(true)||value["code"].as_str()==Some("account_terminated")){"account_terminated"}else if status.as_u16()==403&&(value["code"].as_str()==Some("account_banned")||value["banned"].as_bool()==Some(true)){"account_banned"}else if status.as_u16()==429{if message.starts_with("Sign-in is busy."){"busy"}else{"rate_limited"}}else if status.is_server_error(){"offline"}else if status.as_u16()==401&&message.contains("challenge"){"challenge_expired"}else if status.as_u16()==401{"password_required"}else{"service_error"};
+   let code=if status.as_u16()==403&&(value["terminated"].as_bool()==Some(true)||value["code"].as_str()==Some("account_terminated")){"account_terminated"}else if status.as_u16()==403&&(value["code"].as_str()==Some("account_banned")||value["banned"].as_bool()==Some(true)){"account_banned"}else if status.as_u16()==429{if message.starts_with("Sign-in is busy."){"busy"}else{"rate_limited"}}else if status.is_server_error(){"offline"}else if value["code"].as_str()==Some("password_change_required"){"password_change_required"}else if value["code"].as_str()==Some("temporary_password_expired"){"temporary_password_expired"}else if status.as_u16()==401&&message.contains("challenge"){"challenge_expired"}else if status.as_u16()==401{"password_required"}else{"service_error"};
    return Err(AccountError{status:status.as_u16(),code,message}.into());
   }
   Ok(value)
  }
- async fn password_request(&self,name:&str,password:&str,create:bool)->Result<Value>{
-  let path=if create{"/v1/register"}else{"/v1/login"};
-  for attempt in 0..3 {
+ async fn password_request(&self,name:&str,password:&str,create:bool,new_password:Option<&str>)->Result<Value>{
+  // new_password: finish an owner-issued temporary password by choosing a new one.
+  let path=if new_password.is_some(){"/v1/password/complete-reset"}else if create{"/v1/register"}else{"/v1/login"};
+  // "Sign-in is busy" means the service is hashing other sign-ins; wait longer
+  // for it (about 12 seconds in all) than for other temporary failures.
+  for attempt in 0..5u64 {
    if attempt>0{tokio::time::sleep(Duration::from_millis(1250*attempt)).await;}
-   let result=self.credentials_once(path,name,password).await;
+   let result=self.credentials_once(path,name,password,new_password).await;
    match result{
     Ok(value)=>return Ok(value),
     Err(error)=>{
      let account=error.downcast_ref::<AccountError>();
      let busy=account.is_some_and(|e|e.code=="busy"||e.code=="challenge_expired");
-     if busy&&attempt<2{continue;}
+     if busy&&attempt<4{continue;}
      if create&&!busy&&(transient(&error)||account.is_some_and(|e|e.status==409)){
       // Recover an account whose successful response was lost. A conflict alone
       // never grants access: the same password must authenticate a fresh login.
-      match self.credentials_once("/v1/login",name,password).await{
+      match self.credentials_once("/v1/login",name,password,None).await{
        Ok(value)=>return Ok(value),
        Err(login_error)=>{
         let rejected=login_error.downcast_ref::<AccountError>().is_some_and(|e|e.code=="password_required");
@@ -249,12 +252,21 @@ impl Manager {
   }
   unreachable!()
  }
- async fn credentials_once(&self,path:&str,name:&str,password:&str)->Result<Value>{
+ async fn credentials_once(&self,path:&str,name:&str,password:&str,new_password:Option<&str>)->Result<Value>{
   let proof=self.proof().await?;
-  self.request(reqwest::Method::POST,path,Some(json!({"username":name,"password":password,"proof":proof})),None).await
+  let mut body=json!({"username":name,"password":password,"proof":proof});
+  if let Some(new_password)=new_password{body["new_password"]=json!(new_password);}
+  self.request(reqwest::Method::POST,path,Some(body),None).await
  }
  async fn proof(&self)->Result<Value>{let challenge=self.request(reqwest::Method::POST,"/v1/challenge",Some(json!({})),None).await?;let id=challenge["id"].as_str().unwrap_or("").to_string();let bits=challenge["bits"].as_u64().unwrap_or(0) as u32;anyhow::ensure!(id.len()==48&&id.bytes().all(|b|b.is_ascii_hexdigit())&&(1..=22).contains(&bits),"Invalid account challenge");let copy=id.clone();let nonce=tokio::task::spawn_blocking(move||solve(&copy,bits)).await??;Ok(json!({"id":id,"nonce":nonce}))}
- pub async fn authenticate(&self,id:Option<&str>,name:&str,password:&str,create:bool)->Result<Candidate>{
+ pub async fn authenticate(&self,id:Option<&str>,name:&str,password:&str,create:bool)->Result<Candidate>{self.authenticate_with(id,name,password,create,None).await}
+ /// Sign in with an owner-issued temporary password and set `new_password` in the same step.
+ pub async fn complete_password_reset(&self,id:Option<&str>,name:&str,temporary:&str,new_password:&str)->Result<Candidate>{
+  anyhow::ensure!(new_password.chars().count()>=10&&new_password.len()<=512,"Use a new password of at least 10 characters");
+  anyhow::ensure!(new_password!=temporary,"Choose a new password that is different from the temporary one");
+  self.authenticate_with(id,name,temporary,false,Some(new_password)).await
+ }
+ async fn authenticate_with(&self,id:Option<&str>,name:&str,password:&str,create:bool,new_password:Option<&str>)->Result<Candidate>{
   let existing_ban=self.registry.lock().await.device_ban.clone();
   if let Some(ban)=&existing_ban{
    if create{
@@ -273,7 +285,7 @@ impl Manager {
   anyhow::ensure!(name.len()>=3&&name.len()<=32&&name.as_bytes()[0].is_ascii_alphanumeric()&&name.bytes().all(|b|b.is_ascii_alphanumeric()||b"_.-".contains(&b)),"Use 3–32 letters, numbers, dots, underscores or hyphens for your username");
   if create { validate_registration_username(name)?; }
   anyhow::ensure!(password.chars().count()>=10&&password.len()<=512,"Use a password of at least 10 characters");
-  let value=match self.password_request(name,password,create).await{
+  let value=match self.password_request(name,password,create,new_password).await{
    Ok(v)=>v,
    Err(error)=>{
     if let Some(ae)=error.downcast_ref::<AccountError>(){
@@ -419,6 +431,7 @@ impl ResultRoutes{
   let digest=ring::digest::digest(&ring::digest::SHA256,format!("{}:{}",id,body["proof"]["nonce"]).as_bytes());assert_eq!(digest.as_ref()[0],0);
   if uri.path()=="/v1/register"{
    state.registers+=1;
+   if state.mode==8&&state.registers<=3{return (axum::http::StatusCode::TOO_MANY_REQUESTS,axum::Json(json!({"error":"Sign-in is busy. Please try again in a moment."}))).into_response();}
    if state.mode==1&&state.registers==1{return (axum::http::StatusCode::TOO_MANY_REQUESTS,axum::Json(json!({"error":"Sign-in is busy. Please try again in a moment."}))).into_response();}
    if state.mode==4{return (axum::http::StatusCode::TOO_MANY_REQUESTS,axum::Json(json!({"error":"Too many attempts. Please try again later."}))).into_response();}
    if state.mode==5{return (axum::http::StatusCode::TOO_MANY_REQUESTS,axum::response::Html("Host rate limit")).into_response();}
@@ -426,7 +439,12 @@ impl ResultRoutes{
    if state.mode==3{return (axum::http::StatusCode::CONFLICT,axum::Json(json!({"error":"That username is already taken."}))).into_response();}
    return (axum::http::StatusCode::CREATED,axum::Json(session())).into_response();
   }
+  if uri.path()=="/v1/password/complete-reset"{
+   assert_eq!(state.mode,9);assert_eq!(body["password"],"TEMP-CODE-1234");assert_eq!(body["new_password"],"brand-new-password");state.registers+=100;
+   return axum::Json(session()).into_response();
+  }
   assert_eq!(uri.path(),"/v1/login");state.logins+=1;
+  if state.mode==9{return (axum::http::StatusCode::FORBIDDEN,axum::Json(json!({"error":"This is a temporary password. Choose a new password to finish signing in.","code":"password_change_required"}))).into_response();}
   if state.mode==3{return (axum::http::StatusCode::UNAUTHORIZED,axum::Json(json!({"error":"Incorrect username or password."}))).into_response();}
   axum::Json(session()).into_response()
  }
@@ -442,6 +460,13 @@ impl ResultRoutes{
   let task=tokio::spawn(async move{axum::serve(listener,app).await.unwrap();});
   let mut manager=Manager::disabled();manager.service=format!("http://{address}");(manager,state,task)
  }
+ #[tokio::test]async fn new_profile_waits_through_several_busy_answers(){let(manager,state,task)=server(8).await;let candidate=manager.authenticate(None,"TestBuilder","test-only-password",true).await.unwrap();assert_eq!(candidate.saved.username,"TestBuilder");let s=state.lock().await;assert_eq!((s.challenges,s.registers,s.logins),(4,4,0));task.abort();}
+ #[tokio::test]async fn temporary_password_asks_for_a_new_one_then_signs_in(){let(manager,state,task)=server(9).await;
+  let err=manager.authenticate(None,"TestBuilder","TEMP-CODE-1234",false).await.err().unwrap().downcast::<AccountError>().unwrap();assert_eq!(err.code,"password_change_required");
+  assert!(manager.complete_password_reset(None,"TestBuilder","TEMP-CODE-1234","short").await.is_err());
+  assert!(manager.complete_password_reset(None,"TestBuilder","TEMP-CODE-1234","TEMP-CODE-1234").await.is_err());
+  let candidate=manager.complete_password_reset(None,"TestBuilder","TEMP-CODE-1234","brand-new-password").await.unwrap();assert_eq!(candidate.saved.username,"TestBuilder");assert!(candidate.saved.token.is_some());
+  let s=state.lock().await;assert_eq!((s.logins,s.registers),(1,100));task.abort();}
  #[tokio::test]async fn busy_password_attempt_gets_a_fresh_single_use_proof(){let(manager,state,task)=server(1).await;let candidate=manager.authenticate(None,"TestBuilder","test-only-password",true).await.unwrap();assert_eq!(candidate.saved.username,"TestBuilder");let s=state.lock().await;assert_eq!((s.challenges,s.registers,s.logins),(2,2,0));task.abort();}
  #[tokio::test]async fn lost_registration_reply_recovers_by_login_without_creating_again(){let(manager,state,task)=server(2).await;let candidate=manager.authenticate(None,"TestBuilder","test-only-password",true).await.unwrap();assert_eq!(candidate.saved.id,"12345678-1234-4234-8234-123456789abc");let s=state.lock().await;assert_eq!((s.challenges,s.registers,s.logins),(2,1,1));task.abort();}
  #[tokio::test]async fn conflicting_username_does_not_grant_access_with_a_wrong_password(){let(manager,state,task)=server(3).await;let error=manager.authenticate(None,"TestBuilder","test-only-wrong-password",true).await.err().unwrap();assert_eq!(error.downcast_ref::<AccountError>().unwrap().status,409);let s=state.lock().await;assert_eq!((s.challenges,s.registers,s.logins),(2,1,1));task.abort();}

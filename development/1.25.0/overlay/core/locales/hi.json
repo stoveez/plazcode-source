@@ -1900,5 +1900,13 @@
   "🔧 Fix connection": "🔧 कनेक्शन ठीक करें",
   "🖼 Paste builder template": "🖼 बिल्डर टेम्पलेट पेस्ट करें",
   "🧠 Extra": "🧠 अतिरिक्त",
-  "＋ Media": "＋ मीडिया"
+  "＋ Media": "＋ मीडिया",
+  "Choose a new password": "नया पासवर्ड चुनें",
+  "You signed in with a temporary password from the PlazCode owner. Choose your own password to continue.": "आपने PlazCode के मालिक से मिले अस्थायी पासवर्ड से साइन इन किया है। जारी रखने के लिए अपना पासवर्ड चुनें।",
+  "New password": "नया पासवर्ड",
+  "Type it again": "फिर से लिखें",
+  "Save new password and log in": "नया पासवर्ड सेव करें और लॉग इन करें",
+  "The two passwords do not match.": "दोनों पासवर्ड मेल नहीं खाते।",
+  "Choose a new password that is different from the temporary one.": "अस्थायी पासवर्ड से अलग नया पासवर्ड चुनें।",
+  "Saving your new password…": "आपका नया पासवर्ड सेव हो रहा है…"
 }

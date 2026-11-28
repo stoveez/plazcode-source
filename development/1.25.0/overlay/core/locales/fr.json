@@ -1900,5 +1900,13 @@
   "🔧 Fix connection": "🔧 Réparer la connexion",
   "🖼 Paste builder template": "🖼 Coller le modèle de construction",
   "🧠 Extra": "🧠 Supplémentaire",
-  "＋ Media": "＋ Médias"
+  "＋ Media": "＋ Médias",
+  "Choose a new password": "Choisissez un nouveau mot de passe",
+  "You signed in with a temporary password from the PlazCode owner. Choose your own password to continue.": "Vous vous êtes connecté avec un mot de passe temporaire fourni par le propriétaire de PlazCode. Choisissez votre propre mot de passe pour continuer.",
+  "New password": "Nouveau mot de passe",
+  "Type it again": "Saisissez-le à nouveau",
+  "Save new password and log in": "Enregistrer le nouveau mot de passe et se connecter",
+  "The two passwords do not match.": "Les deux mots de passe ne correspondent pas.",
+  "Choose a new password that is different from the temporary one.": "Choisissez un nouveau mot de passe différent du mot de passe temporaire.",
+  "Saving your new password…": "Enregistrement de votre nouveau mot de passe…"
 }

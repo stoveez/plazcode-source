@@ -1,4 +1,4 @@
-import {ApiError,SESSION_MS,BODY_LIMIT,normalizeUserId,generateUserId,randomHex,sha,strict,username,validateRegistrationUsername,password,same,verifier,boundedJson,document as cleanDocument} from '../lib/protocol.js';
+import {ApiError,SESSION_MS,BODY_LIMIT,TEMP_PASSWORD_MS,normalizeUserId,generateUserId,temporaryPassword,randomHex,sha,strict,username,validateRegistrationUsername,password,same,verifier,boundedJson,document as cleanDocument} from '../lib/protocol.js';
 const PROOF_BITS=20;
 const ONLINE_WINDOW_MS=150000;
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"};
@@ -89,6 +89,34 @@ function bannedError(reason,terminated=false){const clean=String(reason||'').tri
 function deviceHeader(request){const raw=String(request.headers.get('x-plazcode-device')||'').trim().toLowerCase();return /^[a-f0-9]{64}$/.test(raw)?raw:null;}
 async function checkDeviceBan(db,deviceHash){if(!deviceHash)return null;return await first(db,'SELECT device_hash,account_id,username,permanent,reason,banned_at FROM banned_devices WHERE device_hash=?',deviceHash);}
 async function recordDeviceBan(db,deviceHash,account,permanent,now){if(!deviceHash||!account?.id)return;await run(db,'INSERT INTO banned_devices (device_hash,account_id,username,permanent,reason,banned_at) VALUES (?,?,?,?,?,?) ON CONFLICT(device_hash) DO UPDATE SET account_id=excluded.account_id,username=excluded.username,permanent=MAX(banned_devices.permanent,excluded.permanent),reason=COALESCE(excluded.reason,banned_devices.reason),banned_at=excluded.banned_at',deviceHash,account.id,account.username||'',permanent?1:0,account.ban_reason||null,now);}
+// The worker can be deployed before anyone runs drizzle/0004 by hand, so it adds
+// the one new column itself (once per isolate). "duplicate column" means done.
+let schemaReady=false;
+async function ensureSchema(db){
+ if(schemaReady)return;
+ try{await run(db,'ALTER TABLE accounts ADD COLUMN temp_password_expires_at INTEGER');}
+ catch(error){if(!/duplicate column/i.test(String(error?.message||error)))throw error;}
+ schemaReady=true;
+}
+function passwordChangeRequired(){const err=new ApiError(403,'This is a temporary password. Choose a new password to finish signing in.');err.extra={code:'password_change_required'};return err;}
+function temporaryPasswordExpired(){const err=new ApiError(401,'This temporary password has expired. Ask the PlazCode owner for a new one.');err.extra={code:'temporary_password_expired'};return err;}
+// Shared by /v1/login and /v1/password/complete-reset: checks the password and every ban.
+async function checkedLogin(db,request,body,now){
+ const name=username(body.username);password(body.password);await proof(db,body.proof,now);await budget(db,'password-day:'+Math.floor(now/86400000),20000,now+86400000);await budget(db,'name:'+Math.floor(now/900000)+':'+await sha(name.key),12,now+900000);
+ const dev=deviceHeader(request);
+ const devBan=await checkDeviceBan(db,dev);
+ const account=await first(db,'SELECT id,username,username_key,salt,verifier,user_id,last_device_hash,banned_at,terminated_at,ban_reason,temp_password_expires_at FROM accounts WHERE username_key=?',name.key);
+ const hash=await verifier(body.password,account?.salt||'0000000000000000000000000000000000000000000000000000000000000000');
+ if(!same(hash,account?.verifier||'f'.repeat(64)))throw new ApiError(401,'Incorrect username or password.');
+ if(account.terminated_at){await recordDeviceBan(db,dev,account,true,now);throw bannedError(account.ban_reason,true);}
+ if(account.banned_at){await recordDeviceBan(db,dev,account,false,now);throw bannedError(account.ban_reason,false);}
+ if(devBan)throw bannedError(devBan.reason,Boolean(devBan.permanent));
+ const uid=await ensureAccountUserId(db,account,dev,now);
+ const uidBan=await findUserIdBan(db,uid);
+ if(uidBan){await recordDeviceBan(db,dev,{id:uidBan.id,username:uidBan.username,ban_reason:uidBan.reason},uidBan.permanent,now);throw bannedError(uidBan.reason,uidBan.permanent);}
+ if(dev)await run(db,'UPDATE accounts SET last_device_hash=? WHERE id=?',dev,account.id);
+ return {...account,user_id:uid};
+}
 function bearerToken(request){return request.headers.get('authorization')?.match(/^Bearer ([^\s]+)$/)?.[1]||'';}
 async function session(db,request,now,env){const token=request.headers.get('authorization')?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];if(!token)throw new ApiError(401,'Please sign in again.');const hash=await sha(token);const row=await first(db,'SELECT accounts.id,accounts.username,accounts.username_key,accounts.user_id,accounts.last_device_hash,accounts.banned_at,accounts.terminated_at,accounts.ban_reason,sessions.expires_at FROM sessions JOIN accounts ON accounts.id=sessions.account_id WHERE sessions.hash=?',hash);if(!row)throw new ApiError(401,'Please sign in again.');const dev=deviceHeader(request);if(row.terminated_at||row.banned_at){const perm=Boolean(row.terminated_at);await recordDeviceBan(db,dev,row,perm,now);await run(db,'DELETE FROM sessions WHERE account_id=?',row.id);throw bannedError(row.ban_reason,perm);}const devBan=await checkDeviceBan(db,dev);if(devBan){throw bannedError(devBan.reason,Boolean(devBan.permanent));}const uid=await ensureAccountUserId(db,row,dev,now);const uidBan=await findUserIdBan(db,uid);if(uidBan){await recordDeviceBan(db,dev,{id:uidBan.id,username:uidBan.username,ban_reason:uidBan.reason},uidBan.permanent,now);await run(db,'DELETE FROM sessions WHERE account_id=?',row.id);throw bannedError(uidBan.reason,uidBan.permanent);}if(row.expires_at<=now)throw new ApiError(401,'Please sign in again.');if(dev)await run(db,'UPDATE accounts SET last_device_hash=? WHERE id=?',dev,row.id);return {...row,user_id:uid,hash,is_owner:await isOwnerAccount(db,{...row,user_id:uid},env)};}
 async function issue(db,account,now,env){const token=randomHex(32),expires=now+SESSION_MS;await run(db,'INSERT INTO sessions (hash,account_id,expires_at,created_at) VALUES (?,?,?,?)',await sha(token),account.id,expires,now);await run(db,'UPDATE accounts SET last_seen_at=? WHERE id=?',now,account.id);const uid=normalizeUserId(account.user_id||'');const owner=await isOwnerAccount(db,{...account,user_id:uid},env);return {profile:{id:account.id,username:account.username,user_id:uid,is_owner:owner},token,expires_at:expires};}
@@ -115,6 +143,7 @@ export default {async fetch(request,env){
   if(path==='/'&&request.method==='GET')return json({service:'PlazCode Accounts',version:1});
   if(!path.startsWith('/v1/')||!env.DB)throw new ApiError(503,'The account service is not ready. Please try again later.');
   const db=env.DB;
+  await ensureSchema(db);
   if(path==='/v1/challenge'&&request.method==='POST'){
    await clientBudget(request,db,'challenge',now,40);await budget(db,'challenge-day:'+Math.floor(now/86400000),20000,now+86400000);
    await db.batch([db.prepare('DELETE FROM challenges WHERE id IN (SELECT id FROM challenges WHERE expires_at<? LIMIT 100)').bind(now),db.prepare('DELETE FROM budgets WHERE id IN (SELECT id FROM budgets WHERE expires_at<? LIMIT 100)').bind(now),db.prepare('DELETE FROM sessions WHERE hash IN (SELECT hash FROM sessions WHERE expires_at<? LIMIT 100)').bind(now)]);
@@ -154,10 +183,11 @@ export default {async fetch(request,env){
    return json({ok:true,banned:false,terminated:false,reason:''});
   }
   if(['/v1/register','/v1/login'].includes(path)&&request.method==='POST'){
-   await clientBudget(request,db,'password',now,12);const body=strict(await boundedJson(request),['username','password','proof']);const name=path==='/v1/register'?validateRegistrationUsername(body.username):username(body.username);password(body.password);await proof(db,body.proof,now);await budget(db,'password-day:'+Math.floor(now/86400000),20000,now+86400000);await budget(db,'name:'+Math.floor(now/900000)+':'+await sha(name.key),12,now+900000);
-   const dev=deviceHeader(request);
-   const devBan=await checkDeviceBan(db,dev);
+   await clientBudget(request,db,'password',now,12);const body=strict(await boundedJson(request),['username','password','proof']);
    if(path==='/v1/register'){
+    const name=validateRegistrationUsername(body.username);password(body.password);await proof(db,body.proof,now);await budget(db,'password-day:'+Math.floor(now/86400000),20000,now+86400000);await budget(db,'name:'+Math.floor(now/900000)+':'+await sha(name.key),12,now+900000);
+    const dev=deviceHeader(request);
+    const devBan=await checkDeviceBan(db,dev);
     if(devBan)throw bannedError(devBan.reason,Boolean(devBan.permanent));
     const existingUid=await resolveDeviceUserId(db,dev);
     if(existingUid){
@@ -174,17 +204,20 @@ export default {async fetch(request,env){
     if(dev)await linkDeviceUser(db,dev,userId,now);
     return json(await issue(db,{id,username:name.display,username_key:name.key,user_id:userId},now,env),201);
    }
-   const account=await first(db,'SELECT id,username,username_key,salt,verifier,user_id,last_device_hash,banned_at,terminated_at,ban_reason FROM accounts WHERE username_key=?',name.key);
-   const hash=await verifier(body.password,account?.salt||'0000000000000000000000000000000000000000000000000000000000000000');
-   if(!same(hash,account?.verifier||'f'.repeat(64)))throw new ApiError(401,'Incorrect username or password.');
-   if(account.terminated_at){await recordDeviceBan(db,dev,account,true,now);throw bannedError(account.ban_reason,true);}
-   if(account.banned_at){await recordDeviceBan(db,dev,account,false,now);throw bannedError(account.ban_reason,false);}
-   if(devBan)throw bannedError(devBan.reason,Boolean(devBan.permanent));
-   const uid=await ensureAccountUserId(db,account,dev,now);
-   const uidBan=await findUserIdBan(db,uid);
-   if(uidBan){await recordDeviceBan(db,dev,{id:uidBan.id,username:uidBan.username,ban_reason:uidBan.reason},uidBan.permanent,now);throw bannedError(uidBan.reason,uidBan.permanent);}
-   if(dev)await run(db,'UPDATE accounts SET last_device_hash=? WHERE id=?',dev,account.id);
-   return json(await issue(db,{...account,user_id:uid},now,env));
+   const account=await checkedLogin(db,request,body,now);
+   if(account.temp_password_expires_at){if(account.temp_password_expires_at<=now)throw temporaryPasswordExpired();throw passwordChangeRequired();}
+   return json(await issue(db,account,now,env));
+  }
+  if(path==='/v1/password/complete-reset'&&request.method==='POST'){
+   // Sign in with an owner-issued temporary password and replace it in one step.
+   await clientBudget(request,db,'password',now,12);const body=strict(await boundedJson(request),['username','password','new_password','proof']);
+   password(body.new_password);if(body.new_password===body.password)throw new ApiError(400,'Choose a new password that is different from the temporary one.');
+   const account=await checkedLogin(db,request,body,now);
+   if(!account.temp_password_expires_at)throw new ApiError(400,'This account does not have a temporary password. Log in normally.');
+   if(account.temp_password_expires_at<=now)throw temporaryPasswordExpired();
+   const salt=randomHex(32),hash=await verifier(body.new_password,salt);
+   await db.batch([db.prepare('UPDATE accounts SET salt=?,verifier=?,temp_password_expires_at=NULL WHERE id=? AND temp_password_expires_at IS NOT NULL').bind(salt,hash,account.id),db.prepare('DELETE FROM sessions WHERE account_id=?').bind(account.id)]);
+   return json(await issue(db,account,now,env));
   }
   if(path==='/v1/session'&&request.method==='GET'){const auth=await session(db,request,now,env);const expires=now+SESSION_MS;await run(db,'UPDATE sessions SET expires_at=? WHERE hash=?',expires,auth.hash);await run(db,'UPDATE accounts SET last_seen_at=? WHERE id=?',now,auth.id);return json({profile:{id:auth.id,username:auth.username,user_id:auth.user_id,is_owner:auth.is_owner},expires_at:expires});}
   if(path==='/v1/session'&&request.method==='DELETE'){const auth=await session(db,request,now,env);await run(db,'DELETE FROM sessions WHERE hash=?',auth.hash);return json({ok:true});}
@@ -227,7 +260,7 @@ export default {async fetch(request,env){
    const grantRows=await all(db,'SELECT target_key FROM owner_grants');
    const grantSet=new Set((grantRows.results||[]).map(g=>g.target_key));
    // Strict non-leakage: never select salt/verifier, and expose only rsProfilePicture from synced documents.
-   const rows=await all(db,'SELECT a.id,a.username,a.username_key,a.user_id,a.created_at,a.last_seen_at,a.app_version,a.banned_at,a.terminated_at,a.ban_reason,d.document FROM accounts a LEFT JOIN documents d ON d.account_id=a.id ORDER BY COALESCE(a.terminated_at,a.banned_at,a.created_at) DESC');
+   const rows=await all(db,'SELECT a.id,a.username,a.username_key,a.user_id,a.created_at,a.last_seen_at,a.app_version,a.banned_at,a.terminated_at,a.ban_reason,a.temp_password_expires_at,d.document FROM accounts a LEFT JOIN documents d ON d.account_id=a.id ORDER BY COALESCE(a.terminated_at,a.banned_at,a.created_at) DESC');
    const byUid=new Map();
    for(const r of (rows.results||[])){
     const uid=normalizeUserId(r.user_id||'');
@@ -244,7 +277,7 @@ export default {async fetch(request,env){
     const linkedNames=uid&&byUid.has(uid)?byUid.get(uid):[r.username];
     const primaryOwner=isPrimaryOwnerUserId(uid,env);
     const isOwner=primaryOwner||Boolean(uid&&grantSet.has(`uid:${uid}`));
-    return {id:r.id,username:r.username,user_id:uid,linked_profile_count:linkedNames.length,linked_usernames:linkedNames,created_at:r.created_at,last_seen_at:seen,online,app_version:r.app_version||'',banned,banned_at:r.banned_at||null,terminated,terminated_at:r.terminated_at||null,ban_reason:r.ban_reason||'',primary_owner:primaryOwner,is_owner:Boolean(isOwner),profile_picture:extractAvatar(r.document)};
+    return {id:r.id,username:r.username,user_id:uid,linked_profile_count:linkedNames.length,linked_usernames:linkedNames,created_at:r.created_at,last_seen_at:seen,online,app_version:r.app_version||'',banned,banned_at:r.banned_at||null,terminated,terminated_at:r.terminated_at||null,ban_reason:r.ban_reason||'',primary_owner:primaryOwner,is_owner:Boolean(isOwner),password_reset_pending:Boolean(r.temp_password_expires_at&&r.temp_password_expires_at>now),password_reset_expires_at:r.temp_password_expires_at&&r.temp_password_expires_at>now?r.temp_password_expires_at:null,profile_picture:extractAvatar(r.document)};
    });
    const counts={total:mapped.length,online:mapped.filter(u=>u.online).length,banned:mapped.filter(u=>u.banned).length,terminated:mapped.filter(u=>u.terminated).length};
    const filtered=mapped.filter(u=>{
@@ -406,6 +439,21 @@ export default {async fetch(request,env){
    await db.batch(stmts);
    for(const dev of devices)await recordDeviceBan(db,dev,{id:target.id,username:target.username,ban_reason:reason},true,now);
    return json({ok:true,id:targetId,username:target.username,user_id:uid,affected_ids:accounts.map(a=>a.id),banned:true,terminated:true,terminated_at:now,ban_reason:reason});
+  }
+  const resetMatch=path.match(/^\/v1\/owner\/users\/([A-Za-z0-9-]{4,80})\/reset-password$/);
+  if(resetMatch&&request.method==='POST'){
+   // Owner help for a locked-out user: a one-time temporary password (24 hours)
+   // for this one profile. All its sessions end; the next sign-in must set a new
+   // password. Owner accounts are refused unless the server admin token is used.
+   const ownerCtx=await requireOwner(db,request,env,now);
+   const target=await first(db,'SELECT id,username,user_id,terminated_at FROM accounts WHERE id=?',resetMatch[1]);
+   if(!target)throw new ApiError(404,'User not found.');
+   if(target.terminated_at)throw new ApiError(400,'Permanently terminated profiles cannot sign in, so their password cannot be reset.');
+   if(ownerCtx.mode!=='token'&&await isOwnerAccount(db,target,env))throw new ApiError(400,'Owner passwords cannot be reset from the Owner Panel.');
+   await budget(db,'owner-reset:'+Math.floor(now/3600000),60,now+3600000);
+   const temp=temporaryPassword(),salt=randomHex(32),hash=await verifier(temp,salt),expires=now+TEMP_PASSWORD_MS;
+   await db.batch([db.prepare('UPDATE accounts SET salt=?,verifier=?,temp_password_expires_at=? WHERE id=?').bind(salt,hash,expires,target.id),db.prepare('DELETE FROM sessions WHERE account_id=?').bind(target.id)]);
+   return json({ok:true,id:target.id,username:target.username,user_id:normalizeUserId(target.user_id||'')||'',temporary_password:temp,expires_at:expires});
   }
   const removeMatch=path.match(/^\/v1\/owner\/users\/([A-Za-z0-9-]{4,80})(?:\/remove)?$/);
   if(removeMatch&&((path.endsWith('/remove')&&request.method==='POST')||(!path.endsWith('/remove')&&request.method==='DELETE'))){

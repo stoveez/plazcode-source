@@ -1900,5 +1900,13 @@
   "🔧 Fix connection": "🔧 Исправить подключение",
   "🖼 Paste builder template": "🖼 Вставить шаблон сборки",
   "🧠 Extra": "🧠 Дополнительно",
-  "＋ Media": "＋ Медиа"
+  "＋ Media": "＋ Медиа",
+  "Choose a new password": "Придумайте новый пароль",
+  "You signed in with a temporary password from the PlazCode owner. Choose your own password to continue.": "Вы вошли с временным паролем от владельца PlazCode. Чтобы продолжить, придумайте свой пароль.",
+  "New password": "Новый пароль",
+  "Type it again": "Повторите пароль",
+  "Save new password and log in": "Сохранить новый пароль и войти",
+  "The two passwords do not match.": "Пароли не совпадают.",
+  "Choose a new password that is different from the temporary one.": "Новый пароль должен отличаться от временного.",
+  "Saving your new password…": "Сохраняем новый пароль…"
 }

@@ -81,11 +81,25 @@ export function validateRegistrationUsername(value){
 }
 export function password(value){if(typeof value!=='string'||value.length<10||bytes(value).length>512)throw new ApiError(400,'Use a password of at least 10 characters (up to 512 bytes).');return value;}
 export function same(a,b){if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let difference=0;for(let i=0;i<a.length;i++)difference|=a.charCodeAt(i)^b.charCodeAt(i);return difference===0;}
-let hashing=false;
+// One scrypt run needs about 32 MB, so an isolate runs them one at a time. Callers
+// wait their turn in a short queue instead of being turned away; only a long
+// queue (a real flood) answers "busy". Before 2026-11-28 a second sign-in that
+// arrived during a hash was rejected at once, which new users saw as
+// "Sign-in is busy" whenever two people signed in together.
+export const HASH_QUEUE_LIMIT=24;
+let hashTail=Promise.resolve(),hashWaiting=0;
+export function hashQueueLength(){return hashWaiting;}
 export async function verifier(secret,salt){
- if(hashing)throw new ApiError(429,'Sign-in is busy. Please try again in a moment.');
- hashing=true;try{return hex(await scryptAsync(bytes(secret),bytes(salt),{N:32768,r:8,p:3,dkLen:32,maxmem:48*1024*1024,asyncTick:8}));}finally{hashing=false;}
+ if(hashWaiting>=HASH_QUEUE_LIMIT)throw new ApiError(429,'Sign-in is busy. Please try again in a moment.');
+ hashWaiting++;
+ const previous=hashTail;let release;hashTail=new Promise(resolve=>{release=resolve;});
+ try{await previous;return hex(await scryptAsync(bytes(secret),bytes(salt),{N:32768,r:8,p:3,dkLen:32,maxmem:48*1024*1024,asyncTick:8}));}
+ finally{hashWaiting--;release();}
 }
+// Owner-issued temporary password: three groups of four from the unambiguous
+// User ID alphabet (60 bits), e.g. K7QM-2HXP-9RTA. Long enough for password().
+export const TEMP_PASSWORD_MS=24*60*60*1000;
+export function temporaryPassword(){const raw=crypto.getRandomValues(new Uint8Array(12));let out='';for(let i=0;i<12;i++){if(i&&i%4===0)out+='-';out+=USER_ID_ALPHABET[raw[i]&31];}return out;}
 export async function boundedJson(request,limit=4096){
  const reader=request.body?.getReader();let total=0;const chunks=[];
  if(!reader)throw new ApiError(400,'Invalid request.');

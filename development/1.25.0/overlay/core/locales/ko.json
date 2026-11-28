@@ -1900,5 +1900,13 @@
   "🔧 Fix connection": "🔧 연결 고치기",
   "🖼 Paste builder template": "🖼 빌더 템플릿 붙여넣기",
   "🧠 Extra": "🧠 추가 사고",
-  "＋ Media": "＋ 미디어"
+  "＋ Media": "＋ 미디어",
+  "Choose a new password": "새 비밀번호 정하기",
+  "You signed in with a temporary password from the PlazCode owner. Choose your own password to continue.": "PlazCode 소유자가 준 임시 비밀번호로 로그인했습니다. 계속하려면 내 비밀번호를 정하세요.",
+  "New password": "새 비밀번호",
+  "Type it again": "한 번 더 입력",
+  "Save new password and log in": "새 비밀번호 저장하고 로그인",
+  "The two passwords do not match.": "두 비밀번호가 일치하지 않습니다.",
+  "Choose a new password that is different from the temporary one.": "임시 비밀번호와 다른 새 비밀번호를 정하세요.",
+  "Saving your new password…": "새 비밀번호를 저장하는 중…"
 }

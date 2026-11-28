@@ -1900,5 +1900,13 @@
   "🔧 Fix connection": "🔧 Corrigir conexão",
   "🖼 Paste builder template": "🖼 Colar modelo de construção",
   "🧠 Extra": "🧠 Extra",
-  "＋ Media": "＋ Mídia"
+  "＋ Media": "＋ Mídia",
+  "Choose a new password": "Escolha uma nova senha",
+  "You signed in with a temporary password from the PlazCode owner. Choose your own password to continue.": "Você entrou com uma senha temporária do proprietário do PlazCode. Escolha sua própria senha para continuar.",
+  "New password": "Nova senha",
+  "Type it again": "Digite novamente",
+  "Save new password and log in": "Salvar nova senha e entrar",
+  "The two passwords do not match.": "As duas senhas não coincidem.",
+  "Choose a new password that is different from the temporary one.": "Escolha uma nova senha diferente da temporária.",
+  "Saving your new password…": "Salvando sua nova senha…"
 }

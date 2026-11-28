@@ -1900,5 +1900,13 @@
   "🔧 Fix connection": "🔧 Bağlantıyı onar",
   "🖼 Paste builder template": "🖼 Oluşturma şablonunu yapıştır",
   "🧠 Extra": "🧠 Ek",
-  "＋ Media": "＋ Medya"
+  "＋ Media": "＋ Medya",
+  "Choose a new password": "Yeni bir şifre seçin",
+  "You signed in with a temporary password from the PlazCode owner. Choose your own password to continue.": "PlazCode sahibinden aldığınız geçici bir şifreyle giriş yaptınız. Devam etmek için kendi şifrenizi seçin.",
+  "New password": "Yeni şifre",
+  "Type it again": "Tekrar yazın",
+  "Save new password and log in": "Yeni şifreyi kaydet ve giriş yap",
+  "The two passwords do not match.": "İki şifre eşleşmiyor.",
+  "Choose a new password that is different from the temporary one.": "Geçici şifreden farklı yeni bir şifre seçin.",
+  "Saving your new password…": "Yeni şifreniz kaydediliyor…"
 }

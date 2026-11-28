@@ -1900,5 +1900,13 @@
   "🔧 Fix connection": "🔧 إصلاح الاتصال",
   "🖼 Paste builder template": "🖼 لصق قالب البناء",
   "🧠 Extra": "🧠 إضافي",
-  "＋ Media": "＋ وسائط"
+  "＋ Media": "＋ وسائط",
+  "Choose a new password": "اختر كلمة مرور جديدة",
+  "You signed in with a temporary password from the PlazCode owner. Choose your own password to continue.": "سجّلت الدخول بكلمة مرور مؤقتة من مالك PlazCode. اختر كلمة مرورك الخاصة للمتابعة.",
+  "New password": "كلمة المرور الجديدة",
+  "Type it again": "اكتبها مرة أخرى",
+  "Save new password and log in": "حفظ كلمة المرور الجديدة وتسجيل الدخول",
+  "The two passwords do not match.": "كلمتا المرور غير متطابقتين.",
+  "Choose a new password that is different from the temporary one.": "اختر كلمة مرور جديدة مختلفة عن المؤقتة.",
+  "Saving your new password…": "جارٍ حفظ كلمة مرورك الجديدة…"
 }

@@ -1900,5 +1900,13 @@
   "🔧 Fix connection": "🔧 修复连接",
   "🖼 Paste builder template": "🖼 粘贴构建模板",
   "🧠 Extra": "🧠 额外思考",
-  "＋ Media": "＋ 媒体"
+  "＋ Media": "＋ 媒体",
+  "Choose a new password": "设置新密码",
+  "You signed in with a temporary password from the PlazCode owner. Choose your own password to continue.": "你使用了 PlazCode 所有者提供的临时密码登录。请设置你自己的密码以继续。",
+  "New password": "新密码",
+  "Type it again": "再输入一次",
+  "Save new password and log in": "保存新密码并登录",
+  "The two passwords do not match.": "两次输入的密码不一致。",
+  "Choose a new password that is different from the temporary one.": "新密码不能与临时密码相同。",
+  "Saving your new password…": "正在保存新密码…"
 }

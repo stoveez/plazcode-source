@@ -1525,6 +1525,7 @@ async fn run_server(state: AppState, addr: SocketAddr, start: std::time::Instant
         .route("/api/owner/users/unban", post(owner_user_unban_handler))
         .route("/api/owner/users/terminate", post(owner_user_terminate_handler))
         .route("/api/owner/users/remove", post(owner_user_remove_handler))
+        .route("/api/owner/users/reset-password", post(owner_user_reset_password_handler))
         .route("/api/owner/grants", get(owner_grants_handler).post(owner_grant_add_handler))
         .route("/api/owner/grants/revoke", post(owner_grant_revoke_handler))
         .route("/api/owner/workshop/skills", get(owner_workshop_skills_handler))
@@ -2369,7 +2370,7 @@ async fn profile_picture_set(State(state):State<AppState>,headers:axum::http::He
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ProfileAction {action:String,#[serde(default)]id:Option<String>,#[serde(default)]username:Option<String>,#[serde(default)]password:Option<String>}
+struct ProfileAction {action:String,#[serde(default)]id:Option<String>,#[serde(default)]username:Option<String>,#[serde(default)]password:Option<String>,#[serde(default)]new_password:Option<String>}
 fn profile_result(result:anyhow::Result<serde_json::Value>)->axum::response::Response{
     match result{Ok(value)=>Json(value).into_response(),Err(error)=>{
         let (status,code)=error.downcast_ref::<accounts::AccountError>().map(|e|(e.status,e.code)).unwrap_or((400,"account_error"));
@@ -2407,7 +2408,7 @@ async fn profile_action_handler(State(state):State<AppState>,headers:axum::http:
         match action.action.as_str(){
             "login"|"register"|"guest"=>{
                 anyhow::ensure!(state.accounts.active().is_none(),"Sign out before switching profiles.");
-                let candidate=if action.action=="guest"{None}else{Some(state.accounts.authenticate(action.id.as_deref(),action.username.as_deref().unwrap_or(""),action.password.as_deref().unwrap_or(""),action.action=="register").await?)};
+                let candidate=if action.action=="guest"{None}else if action.action=="login"&&action.new_password.is_some(){Some(state.accounts.complete_password_reset(action.id.as_deref(),action.username.as_deref().unwrap_or(""),action.password.as_deref().unwrap_or(""),action.new_password.as_deref().unwrap_or("")).await?)}else{Some(state.accounts.authenticate(action.id.as_deref(),action.username.as_deref().unwrap_or(""),action.password.as_deref().unwrap_or(""),action.action=="register").await?)};
                 state.accounts.begin_profile_mode();state.cancellation.cancel_all();
                 let _guard=accounts::ACCESS.write().await;
                 reset_profile_runtime(&state).await;
@@ -3032,6 +3033,21 @@ async fn owner_user_remove_handler(State(state): State<AppState>, Json(req): Jso
             };
         }
         Ok(res)
+    }.await;
+    match result {
+        Ok(v) => Json(v).into_response(),
+        Err(err) => (axum::http::StatusCode::BAD_REQUEST, Json(serde_json::json!({"ok": false, "error": err.to_string()}))).into_response(),
+    }
+}
+
+// Owner help for a locked-out user: the account service returns a one-time
+// temporary password (24 hours) that the owner passes on to that person.
+async fn owner_user_reset_password_handler(State(state): State<AppState>, Json(req): Json<serde_json::Value>) -> impl IntoResponse {
+    let result: anyhow::Result<serde_json::Value> = async {
+        let id = req["id"].as_str().map(str::trim).unwrap_or("");
+        anyhow::ensure!(valid_account_id(id), "Valid user id is required.");
+        let tok = state.owner_account_token.read().await.clone();
+        state.accounts.owner_request(reqwest::Method::POST, &format!("/v1/owner/users/{id}/reset-password"), Some(serde_json::json!({})), tok.as_deref()).await
     }.await;
     match result {
         Ok(v) => Json(v).into_response(),

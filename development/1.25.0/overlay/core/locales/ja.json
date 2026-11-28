@@ -1900,5 +1900,13 @@
   "🔧 Fix connection": "🔧 接続を修復",
   "🖼 Paste builder template": "🖼 構築テンプレートを貼り付け",
   "🧠 Extra": "🧠 追加思考",
-  "＋ Media": "＋ メディア"
+  "＋ Media": "＋ メディア",
+  "Choose a new password": "新しいパスワードを設定",
+  "You signed in with a temporary password from the PlazCode owner. Choose your own password to continue.": "PlazCode のオーナーから受け取った一時パスワードでサインインしました。続けるには自分のパスワードを設定してください。",
+  "New password": "新しいパスワード",
+  "Type it again": "もう一度入力",
+  "Save new password and log in": "新しいパスワードを保存してログイン",
+  "The two passwords do not match.": "2つのパスワードが一致しません。",
+  "Choose a new password that is different from the temporary one.": "一時パスワードとは違う新しいパスワードを設定してください。",
+  "Saving your new password…": "新しいパスワードを保存しています…"
 }

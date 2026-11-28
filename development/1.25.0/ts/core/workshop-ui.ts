@@ -45,6 +45,8 @@ const PlazCodeWorkshopUI = (() => {
     primary_owner?: boolean;
     is_owner?: boolean;
     profile_picture?: string | null;
+    password_reset_pending?: boolean;
+    password_reset_expires_at?: number | null;
   }
 
   interface OwnerGrant {
@@ -474,7 +476,9 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
     let ownerSkills: OwnerSkill[] = [];
     let ownerWsCounts: Record<string, number> = {};
     let ownerBannedAuthors: BannedAuthor[] = [];
-    let pendingUserConfirm: { id: string; mode: 'ban' | 'remove'; username: string } | null = null;
+    let pendingUserConfirm: { id: string; mode: 'ban' | 'remove' | 'reset'; username: string } | null = null;
+    // The last temporary password the owner issued; shown once under that user until dismissed.
+    let issuedTempPassword: { id: string; username: string; password: string; expires_at: number } | null = null;
     let pendingBannedConfirm: { id: string; username: string } | null = null;
     let pendingRejectSkillId = '';
 
@@ -954,6 +958,13 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
           banTag.textContent = 'Banned';
           titleRow.appendChild(banTag);
         }
+        if (u.password_reset_pending) {
+          const resetTag = document.createElement('span');
+          resetTag.className = 'ws-pill-tag';
+          resetTag.textContent = 'Temporary password set';
+          resetTag.title = u.password_reset_expires_at ? `Works until ${formatDateTime(u.password_reset_expires_at)}` : '';
+          titleRow.appendChild(resetTag);
+        }
 
         const presence = document.createElement('span');
         presence.className = 'ws-presence';
@@ -1004,6 +1015,20 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
             actions.append(banBtn);
           }
 
+          if (!u.terminated) {
+            const resetBtn = document.createElement('button');
+            resetBtn.type = 'button';
+            resetBtn.className = 'softbtn';
+            resetBtn.textContent = 'Reset Password';
+            resetBtn.title = 'Give this person a temporary password if they forgot theirs';
+            resetBtn.setAttribute('data-ws-user-reset', u.id);
+            resetBtn.onclick = () => {
+              pendingUserConfirm = { id: u.id, mode: 'reset', username: u.username };
+              renderOwnerUsers();
+            };
+            actions.append(resetBtn);
+          }
+
           const rmBtn = document.createElement('button');
           rmBtn.type = 'button';
           rmBtn.className = 'dangerbtn';
@@ -1018,7 +1043,66 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
         head.append(left, actions);
         row.appendChild(head);
 
-        if (pendingUserConfirm && pendingUserConfirm.id === u.id) {
+        if (issuedTempPassword && issuedTempPassword.id === u.id) {
+          const issued = issuedTempPassword;
+          const box = document.createElement('div');
+          box.className = 'ws-owner-confirm';
+          box.setAttribute('data-ws-temp-password', u.id);
+          const note = document.createElement('div');
+          note.style.fontSize = '12.5px';
+          note.textContent = `Temporary password for ${issued.username}. Send it to them privately. It works once, until ${formatDateTime(issued.expires_at)}, and they must choose a new password when they sign in. It is not shown again.`;
+          const code = document.createElement('code');
+          code.textContent = issued.password;
+          code.style.cssText = 'font-size:16px;letter-spacing:.08em;padding:8px 12px;border-radius:8px;background:rgb(0 0 0/.28);user-select:all;align-self:flex-start';
+          const btns = document.createElement('div');
+          btns.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
+          const copy = document.createElement('button');
+          copy.type = 'button';
+          copy.className = 'softbtn';
+          copy.textContent = 'Copy';
+          copy.onclick = () => {
+            navigator.clipboard?.writeText(issued.password).then(() => setOwnerStatusLine(`Copied the temporary password for ${issued.username}.`)).catch(() => {});
+          };
+          const done = document.createElement('button');
+          done.type = 'button';
+          done.className = 'softbtn';
+          done.textContent = 'Done';
+          done.onclick = () => { issuedTempPassword = null; renderOwnerUsers(); };
+          btns.append(copy, done);
+          box.append(note, code, btns);
+          row.appendChild(box);
+        }
+
+        if (pendingUserConfirm && pendingUserConfirm.id === u.id && pendingUserConfirm.mode === 'reset') {
+          const confirmBox = document.createElement('div');
+          confirmBox.className = 'ws-owner-confirm';
+          const msg = document.createElement('div');
+          msg.style.fontSize = '12.5px';
+          msg.textContent = `Give ${u.username} a temporary password? Their current password stops working and they are signed out everywhere. Only do this after you have checked it is really them.`;
+          const cBtns = document.createElement('div');
+          cBtns.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
+          const cancelBtn = document.createElement('button');
+          cancelBtn.type = 'button';
+          cancelBtn.className = 'softbtn';
+          cancelBtn.textContent = 'Cancel';
+          cancelBtn.onclick = () => { pendingUserConfirm = null; renderOwnerUsers(); };
+          const confirmBtn = document.createElement('button');
+          confirmBtn.type = 'button';
+          confirmBtn.className = 'dangerbtn';
+          confirmBtn.textContent = 'Create Temporary Password';
+          confirmBtn.setAttribute('data-ws-user-reset-confirm', u.id);
+          confirmBtn.onclick = run(async () => {
+            const res = await api('/api/owner/users/reset-password', { method: 'POST', body: JSON.stringify({ id: u.id }) });
+            if (!res || typeof res.temporary_password !== 'string') throw new Error((res && res.error) || 'The account service did not return a temporary password.');
+            issuedTempPassword = { id: u.id, username: u.username, password: res.temporary_password, expires_at: Number(res.expires_at) || Date.now() + 86400000 };
+            pendingUserConfirm = null;
+            setOwnerStatusLine(`Created a temporary password for ${u.username}.`);
+            await loadOwnerUsers();
+          });
+          cBtns.append(cancelBtn, confirmBtn);
+          confirmBox.append(msg, cBtns);
+          row.appendChild(confirmBox);
+        } else if (pendingUserConfirm && pendingUserConfirm.id === u.id) {
           const confirmBox = document.createElement('div');
           confirmBox.className = 'ws-owner-confirm';
           const isBan = pendingUserConfirm.mode === 'ban';

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
 import worker from '../worker/index.js';
-import {document,verifier,same} from '../lib/protocol.js';
+import {document,verifier,same,HASH_QUEUE_LIMIT,hashQueueLength,temporaryPassword} from '../lib/protocol.js';
 const sql=fs.readdirSync('drizzle').filter(name=>name.endsWith('.sql')).sort().map(name=>fs.readFileSync('drizzle/'+name,'utf8')).join('\n');
 function database(){const sqlite=new DatabaseSync(':memory:');sqlite.exec(sql.replaceAll('--> statement-breakpoint',''));return {sqlite,prepare(query){let args=[];return {bind(...values){args=values;return this;},async first(){return sqlite.prepare(query).get(...args)||null;},async run(){return {success:true,meta:sqlite.prepare(query).run(...args)};},async all(){return {results:sqlite.prepare(query).all(...args)};},_query:query,_args:()=>args};},async batch(statements){sqlite.exec('BEGIN');try{const results=[];for(const stmt of statements)results.push(await stmt.run());sqlite.exec('COMMIT');return results;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};}
 const ticket='0'.repeat(48);let nonce=0;while(!createHash('sha256').update(ticket+':'+nonce).digest('hex').startsWith('00000'))nonce++;
@@ -22,7 +22,7 @@ assert.equal((await call(db,'/v1/session','DELETE',undefined,one.data.token)).st
 test('single-use/expired challenge, bounded requests, origin and strict schemas',async()=>{const db=database();const publicChallenge=await call(db,'/v1/challenge','POST',{});assert.equal(publicChallenge.status,200);assert.equal(publicChallenge.data.bits,20);assert.equal(publicChallenge.headers.get('cache-control'),'no-store');const body={username:'ReplayUser',password:'test-only-password',proof:fixtureProof(db)};assert.equal((await call(db,'/v1/register','POST',body)).status,201);assert.equal((await call(db,'/v1/login','POST',body)).status,401);
 fixtureProof(db);db.sqlite.prepare('UPDATE challenges SET expires_at=1').run();assert.equal((await call(db,'/v1/login','POST',body)).status,401);assert.equal((await call(db,'/v1/login','POST',{...body,extra:'forbidden'})).status,400);assert.equal((await call(db,'/v1/login','POST',body,null,{Origin:'https://attacker.example'})).status,403);assert.equal((await call(db,'/v1/login','POST',{username:'X'.repeat(5000)})).status,413);db.sqlite.close();});
 test('portable sync rejects credentials, local paths and oversized/unrecognized data',()=>{assert.throws(()=>document({settings:{rsAllowedFolders:['/private']},skills:{}}));assert.throws(()=>document({settings:{rsPermMode:'full'},skills:{}}));assert.throws(()=>document({settings:{},skills:{bad:{password:'test-only-secret'}}}));assert.throws(()=>document({settings:{rsAppearance:{theme:'garbage',glow:'strong',gradients:'on'}},skills:{}}));assert.throws(()=>document({settings:{rsLanguage:{code:'en'}},skills:{}}));assert.throws(()=>document({settings:{},skills:{'../bad':{}}}));});
-test('KDF is deterministic, salted and bounded to one operation per isolate',async()=>{const first=verifier('test-only-password','salt-one');await assert.rejects(verifier('test-only-password','salt-two'),e=>e.status===429);const value=await first;assert.equal(value,await verifier('test-only-password','salt-one'));assert.notEqual(value,await verifier('test-only-password','salt-two'));assert(same(value,value));assert(!same(value,'x'.repeat(value.length)));});
+test('KDF is deterministic, salted, and queues concurrent sign-ins instead of rejecting them',async()=>{const first=verifier('test-only-password','salt-one');const second=verifier('test-only-password','salt-two');const [value,other]=await Promise.all([first,second]);assert.notEqual(value,other);assert.equal(value,await verifier('test-only-password','salt-one'));assert.notEqual(value,await verifier('test-only-password','salt-two'));assert(same(value,value));assert(!same(value,'x'.repeat(value.length)));});
 
 test('profile picture formats, private sync, older-client retention and explicit removal',async()=>{
  const db=database(),picture='data:image/gif;base64,'+Buffer.from('GIF89a preserved animation bytes').toString('base64');
@@ -230,4 +230,61 @@ test('owner user directory, heartbeat presence, scrypt non-leakage, ban/unban an
  assert.equal((await call(db,'/v1/register','POST',{username:'MultiRestoredA',password:'player-strong-password-10',proof:fixtureProof(db)},undefined,{'X-PlazCode-Device':sharedDevA},env)).status,201);
 
  db.sqlite.close();
+});
+
+test('busy only when the hash queue is genuinely full, and the queue drains',async()=>{
+ const running=Array.from({length:HASH_QUEUE_LIMIT},(_,i)=>verifier('test-only-password','salt-'+i));
+ assert.equal(hashQueueLength(),HASH_QUEUE_LIMIT);
+ await assert.rejects(verifier('test-only-password','salt-extra'),e=>e.status===429&&/busy/.test(e.message));
+ await Promise.all(running);assert.equal(hashQueueLength(),0);
+ assert.match(temporaryPassword(),/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}$/);
+});
+
+test('two people creating profiles at the same moment both succeed',async()=>{
+ const db=database();
+ const proofFor=id=>{let n=0;while(!createHash('sha256').update(id+':'+n).digest('hex').startsWith('00000'))n++;db.sqlite.prepare('INSERT OR REPLACE INTO challenges (id,expires_at) VALUES (?,?)').run(id,Date.now()+120000);return {id,nonce:n};};
+ const [a,b]=await Promise.all([call(db,'/v1/register','POST',{username:'SameTimeOne',password:'test-only-password-a1',proof:proofFor('a'.repeat(48))}),call(db,'/v1/register','POST',{username:'SameTimeTwo',password:'test-only-password-b2',proof:proofFor('b'.repeat(48))})]);
+ assert.equal(a.status,201,JSON.stringify(a.data));assert.equal(b.status,201,JSON.stringify(b.data));
+});
+
+test('owner password reset: temporary password, forced new password, expiry and limits',async()=>{
+ const db=database();const env={OWNER_ADMIN_TOKEN:'owner-admin-secret-999'};
+ const user=await call(db,'/v1/register','POST',{username:'LockedOut',password:'test-only-password-old',proof:fixtureProof(db)},undefined,{},env);assert.equal(user.status,201);
+ const plain=await call(db,'/v1/register','POST',{username:'NotOwner',password:'test-only-password-not',proof:fixtureProof(db)},undefined,{},env);
+ // Only owners may reset.
+ assert.equal((await call(db,'/v1/owner/users/'+user.data.profile.id+'/reset-password','POST',{},plain.data.token,{},env)).status,403);
+ const reset=await call(db,'/v1/owner/users/'+user.data.profile.id+'/reset-password','POST',{},undefined,{'X-Owner-Token':'owner-admin-secret-999'},env);
+ assert.equal(reset.status,200,JSON.stringify(reset.data));const temp=reset.data.temporary_password;assert.match(temp,/^\w{4}-\w{4}-\w{4}$/);assert(reset.data.expires_at>Date.now());
+ // Old sessions and the old password stop working.
+ assert.equal((await call(db,'/v1/session','GET',undefined,user.data.token,{},env)).status,401);
+ assert.equal((await call(db,'/v1/login','POST',{username:'LockedOut',password:'test-only-password-old',proof:fixtureProof(db)},undefined,{},env)).status,401);
+ // The owner list shows the pending reset, never the password.
+ const listed=(await call(db,'/v1/owner/users','GET',undefined,undefined,{'X-Owner-Token':'owner-admin-secret-999'},env)).data.users.find(u=>u.username==='LockedOut');
+ assert.equal(listed.password_reset_pending,true);assert(!JSON.stringify(listed).includes(temp));
+ // Signing in with the temporary password asks for a new one and gives no session.
+ const ask=await call(db,'/v1/login','POST',{username:'LockedOut',password:temp,proof:fixtureProof(db)},undefined,{},env);
+ assert.equal(ask.status,403);assert.equal(ask.data.code,'password_change_required');assert(!ask.data.token);
+ assert.equal((await call(db,'/v1/password/complete-reset','POST',{username:'LockedOut',password:temp,new_password:temp,proof:fixtureProof(db)},undefined,{},env)).status,400);
+ assert.equal((await call(db,'/v1/password/complete-reset','POST',{username:'LockedOut',password:'wrong-temp-pass',new_password:'test-only-password-new',proof:fixtureProof(db)},undefined,{},env)).status,401);
+ const done=await call(db,'/v1/password/complete-reset','POST',{username:'LockedOut',password:temp,new_password:'test-only-password-new',proof:fixtureProof(db)},undefined,{},env);
+ assert.equal(done.status,200,JSON.stringify(done.data));assert.equal(done.data.profile.username,'LockedOut');assert.equal(done.data.token.length,64);
+ // The temporary password is now spent; the new one works normally.
+ assert.equal((await call(db,'/v1/login','POST',{username:'LockedOut',password:temp,proof:fixtureProof(db)},undefined,{},env)).status,401);
+ assert.equal((await call(db,'/v1/login','POST',{username:'LockedOut',password:'test-only-password-new',proof:fixtureProof(db)},undefined,{},env)).status,200);
+ assert.equal((await call(db,'/v1/password/complete-reset','POST',{username:'LockedOut',password:'test-only-password-new',new_password:'test-only-password-x',proof:fixtureProof(db)},undefined,{},env)).status,400);
+ // Expired temporary passwords are refused with a clear message.
+ const again=await call(db,'/v1/owner/users/'+user.data.profile.id+'/reset-password','POST',{},undefined,{'X-Owner-Token':'owner-admin-secret-999'},env);
+ db.sqlite.prepare('UPDATE accounts SET temp_password_expires_at=1 WHERE id=?').run(user.data.profile.id);
+ const expired=await call(db,'/v1/login','POST',{username:'LockedOut',password:again.data.temporary_password,proof:fixtureProof(db)},undefined,{},env);
+ assert.equal(expired.status,401);assert.equal(expired.data.code,'temporary_password_expired');
+ // Owner accounts cannot be reset from an owner session; unknown users are 404.
+ const ownerEnv={...env,OWNER_USER_IDS:''};
+ const boss=await call(db,'/v1/register','POST',{username:'BossOwner',password:'test-only-password-boss',proof:fixtureProof(db)},undefined,{},ownerEnv);
+ await call(db,'/v1/owner/grants','POST',{target:boss.data.profile.user_id},undefined,{'X-Owner-Token':'owner-admin-secret-999'},ownerEnv);
+ const helper=await call(db,'/v1/register','POST',{username:'HelperOwner',password:'test-only-password-help',proof:fixtureProof(db)},undefined,{'x-plazcode-device':'c'.repeat(64)},ownerEnv);
+ await call(db,'/v1/owner/grants','POST',{target:helper.data.profile.user_id},undefined,{'X-Owner-Token':'owner-admin-secret-999'},ownerEnv);
+ const helperLogin=await call(db,'/v1/login','POST',{username:'HelperOwner',password:'test-only-password-help',proof:fixtureProof(db)},undefined,{'x-plazcode-device':'c'.repeat(64)},ownerEnv);
+ const refused=await call(db,'/v1/owner/users/'+boss.data.profile.id+'/reset-password','POST',{},helperLogin.data.token,{'x-plazcode-device':'c'.repeat(64)},ownerEnv);
+ assert.equal(refused.status,400,JSON.stringify(refused.data));assert.match(refused.data.error,/Owner passwords/);
+ assert.equal((await call(db,'/v1/owner/users/missing-user-id/reset-password','POST',{},undefined,{'X-Owner-Token':'owner-admin-secret-999'},env)).status,404);
 });
