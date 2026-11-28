@@ -1,6 +1,6 @@
 # PlazCode maintainer guide
 
-**Current, 2026-11-21:** 1.24.36 published (validation 44936501888 on `137838e6`; publish run 44941406099). Start with `docs/NOW.md`. Older entries below are historical.
+**Current, 2026-11-28:** 1.25.0 published. Validation 46182438240 on `1bb3a2d`; publish run 46186696787. Start with `docs/NOW.md`. Older entries below are historical.
 
 For any AI (Codex, Claude Code or another) or person who works on PlazCode. Read this whole file before changing anything. The short rules are in `AGENTS.md` / `CLAUDE.md`; this file explains everything behind them.
 
