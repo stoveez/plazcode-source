@@ -17,7 +17,7 @@ const WorkshopUI = require("./core/workshop-ui.js");
   const mainRs = fs.readFileSync("agent/src/main.rs", "utf8");
   for (const route of [
     "/api/workshop/catalog", "/api/workshop/install", "/api/workshop/upload", "/api/workshop/export", "/api/workshop/scan", "/api/workshop/rate", "/api/workshop/report",
-    "/api/owner/status", "/api/owner/unlock", "/api/owner/lock", "/api/owner/users", "/api/owner/users/ban", "/api/owner/users/unban", "/api/owner/users/remove", "/api/owner/users/reset-password", "/api/owner/workshop/skills", "/api/owner/workshop/action",
+    "/api/owner/status", "/api/owner/unlock", "/api/owner/lock", "/api/owner/users", "/api/owner/users/ban", "/api/owner/users/unban", "/api/owner/users/remove", "/api/owner/users/reset-password", "/api/owner/reset-requests", "/api/owner/reset-requests/decide", "/api/owner/workshop/skills", "/api/owner/workshop/action",
   ]) {
     assert(mainRs.includes(route), "main.rs wires " + route);
   }
@@ -109,6 +109,7 @@ const WorkshopUI = require("./core/workshop-ui.js");
     { id: "pend-1", slug: "pend-1", kind: "skill", title: "Pending Obby Kit", summary: "Needs owner check.", author: "TestPlayer", author_key: "acct:u-1", version: "1.0.0", category: "Scripting", engine: "roblox", tags: [], badge: "COMMUNITY", status: "pending", featured: false, review_status: "community, not checked by PlazCode", body_bytes: 512, file_count: 1, rating_avg: 0, rating_count: 0, report_count: 2, install_count: 0, created_at: 1795400000000 },
   ];
   let ownerBannedState = [{ author_key: "acct:spam-1", reason: "Spam", banned_at: 1795400000000 }];
+  let ownerResetsState = [];
   let ownerUsersState = [
     { id: "u-1", username: "TestPlayer", user_id: "PC-AAAA-BBBB", linked_profile_count: 2, linked_usernames: ["TestPlayer", "TestAlt"], created_at: 1795390000000, last_seen_at: 1795400000000, online: true, app_version: "1.25.0", banned: false, is_owner: false, profile_picture: "data:image/png;base64,iVBORw0KGgo=" },
     { id: "u-2", username: "BannedPlayer", user_id: "PC-CCCC-DDDD", linked_profile_count: 1, linked_usernames: ["BannedPlayer"], created_at: 1795380000000, last_seen_at: 0, online: false, app_version: "", banned: true, ban_reason: "Abuse", is_owner: false, profile_picture: null },
@@ -187,6 +188,14 @@ const WorkshopUI = require("./core/workshop-ui.js");
       const target = ownerUsersState.find((u) => u.id === body.id);
       if (target) { target.banned = true; target.online = false; target.ban_reason = body.reason; }
       return { ok: true, banned: true };
+    }
+    if (url === "/api/owner/reset-requests") {
+      return { ok: true, requests: ownerResetsState, pending: ownerResetsState.filter((r) => r.status === "pending").length };
+    }
+    if (url === "/api/owner/reset-requests/decide") {
+      const target = ownerResetsState.find((r) => r.id === body.id);
+      if (target) { target.status = body.decision === "approve" ? "approved" : "denied"; target.deny_reason = body.reason || ""; target.decided_by = "stoveez"; target.decided_at = 1795450000000; target.expires_at = 1795536400000; }
+      return { ok: true, request: target };
     }
     if (url === "/api/owner/users/reset-password") {
       const target = ownerUsersState.find((u) => u.id === body.id);
@@ -312,6 +321,35 @@ const WorkshopUI = require("./core/workshop-ui.js");
   wq('[data-ws-grant-revoke="uid:PC-AAAA-BBBB"]').click();
   await new Promise((r) => setTimeout(r, 20));
   assert(wsCalls.some((c) => c.url === "/api/owner/grants/revoke" && c.body?.target_key === "uid:PC-AAAA-BBBB"));
+
+  // Reset Requests tab: pending requests with known/new computer badges, note, approve and deny with a reason
+  ownerResetsState = [
+    { id: "a".repeat(32), username: "ForgotPass", user_id: "PC-EEEE-FFFF", status: "pending", created_at: 1795440000000, expires_at: 1796044800000, note: "Discord: forgot#1", known_device: true },
+    { id: "b".repeat(32), username: "TestPlayer", user_id: "PC-AAAA-BBBB", status: "pending", created_at: 1795441000000, expires_at: 1796044800000, note: "", known_device: false },
+    { id: "c".repeat(32), username: "OwnerGuy", user_id: "PC-EBPW-Q3M7", status: "pending", created_at: 1795442000000, expires_at: 1796044800000, note: "", known_device: true, is_owner: true },
+  ];
+  wq('[data-ws-owner-tab="resets"]').click();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(wq('[data-ws="owner-resets-view"]').hidden, false, "Reset Requests tab opens");
+  assert.equal(wq('[data-ws="owner-resets-count"]').textContent, "(3)");
+  const resetText = wq('[data-ws="owner-resets-list"]').textContent;
+  assert.match(resetText, /ForgotPass/); assert.match(resetText, /Known computer/); assert.match(resetText, /New computer/); assert.match(resetText, /Their note: Discord: forgot#1/);
+  assert.equal(wq('[data-ws-reset-approve="' + "c".repeat(32) + '"]').disabled, true, "owner account requests cannot be approved from the panel");
+  wq('[data-ws-reset-approve="' + "a".repeat(32) + '"]').click();
+  await new Promise((r) => setTimeout(r, 30));
+  assert(wsCalls.some((c) => c.url === "/api/owner/reset-requests/decide" && c.body.id === "a".repeat(32) && c.body.decision === "approve"));
+  assert.match(wq('[data-ws-reset-row="' + "a".repeat(32) + '"]').textContent, /Approved by stoveez/);
+  assert(wq('[data-ws-reset-deny="' + "a".repeat(32) + '"]'), "an approval can be taken back");
+  wq('[data-ws-reset-deny="' + "b".repeat(32) + '"]').click();
+  assert(!wsCalls.some((c) => c.url === "/api/owner/reset-requests/decide" && c.body.id === "b".repeat(32)), "deny asks for confirmation first");
+  wq('[data-ws-reset-reason="' + "b".repeat(32) + '"]').value = "Not verified";
+  wq('[data-ws-reset-deny-confirm="' + "b".repeat(32) + '"]').click();
+  await new Promise((r) => setTimeout(r, 30));
+  assert(wsCalls.some((c) => c.url === "/api/owner/reset-requests/decide" && c.body.id === "b".repeat(32) && c.body.decision === "deny" && c.body.reason === "Not verified"));
+  assert.match(wq('[data-ws-reset-row="' + "b".repeat(32) + '"]').textContent, /Reason: Not verified/);
+  assert.equal(wq('[data-ws="owner-resets-count"]').textContent, "(1)");
+  wq('[data-ws-owner-tab="users"]').click();
+  await new Promise((r) => setTimeout(r, 30));
 
   // Reset Password: confirm, then the temporary password is shown once with Copy and Done
   wq('[data-ws-user-reset="u-1"]').click();

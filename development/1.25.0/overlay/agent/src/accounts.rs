@@ -20,7 +20,17 @@ pub struct DeviceBan {pub account_id:String,#[serde(default)]pub username:String
 #[derive(Clone,Serialize,Deserialize)]
 struct Saved {id:String,username:String,#[serde(default)]user_id:String,token:Option<String>,expires_at:u64,#[serde(default)]appearance:Value,#[serde(default)]ui_migrated:bool}
 #[derive(Default,Serialize,Deserialize)]
-struct Registry {#[serde(default)]profiles:BTreeMap<String,Saved>,#[serde(default)]first_profile:Option<String>,#[serde(default)]device_ban:Option<DeviceBan>}
+struct Registry {#[serde(default)]profiles:BTreeMap<String,Saved>,#[serde(default)]first_profile:Option<String>,#[serde(default)]device_ban:Option<DeviceBan>,#[serde(default)]reset_requests:Vec<ResetTicket>}
+/// A password reset request sent from this computer. The secret proves to the
+/// account service that this computer asked; it never leaves the encrypted registry
+/// except to the service, and is never shown in the UI.
+#[derive(Clone,Serialize,Deserialize)]
+struct ResetTicket {id:String,secret:String,username:String,#[serde(default)]status:String,#[serde(default)]created_at:u64,#[serde(default)]expires_at:u64,#[serde(default)]deny_reason:String}
+impl ResetTicket {
+ fn open(&self)->bool{matches!(self.status.as_str(),"pending"|"approved")}
+ fn view(&self)->Value{json!({"id":self.id,"username":self.username,"status":self.status,"created_at":self.created_at,"expires_at":self.expires_at,"deny_reason":self.deny_reason})}
+ fn update(&mut self,v:&Value){if let Some(x)=v["status"].as_str(){self.status=x.into();}if let Some(x)=v["created_at"].as_u64(){self.created_at=x;}if let Some(x)=v["expires_at"].as_u64(){self.expires_at=x;}if let Some(x)=v["deny_reason"].as_str(){self.deny_reason=x.chars().take(200).collect();}}
+}
 #[derive(Serialize,Deserialize)]
 struct Envelope {version:u32,nonce:String,ciphertext:String}
 #[derive(Clone,Serialize)]
@@ -55,9 +65,11 @@ pub struct Manager {
  root:PathBuf,file:PathBuf,key:[u8;32],registry:Mutex<Registry>,active:RwLock<Option<Active>>,required:AtomicBool,
  client:reqwest::Client,service:String,warning:RwLock<Option<String>>,
  #[cfg(debug_assertions)]service_access:Option<String>,
+ /// Owners only: pending password reset requests from the last heartbeat.
+ owner_resets:RwLock<Value>,
 }
 impl Manager {
- pub fn disabled()->Self{Self{root:PathBuf::new(),file:PathBuf::new(),key:[0;32],registry:Mutex::new(Registry::default()),active:RwLock::new(None),required:AtomicBool::new(false),client:reqwest::Client::new(),service:SERVICE.into(),warning:RwLock::new(None),#[cfg(debug_assertions)]service_access:None}}
+ pub fn disabled()->Self{Self{root:PathBuf::new(),file:PathBuf::new(),key:[0;32],registry:Mutex::new(Registry::default()),active:RwLock::new(None),required:AtomicBool::new(false),client:reqwest::Client::new(),service:SERVICE.into(),warning:RwLock::new(None),#[cfg(debug_assertions)]service_access:None,owner_resets:RwLock::new(Value::Null)}}
  pub fn load(headless:bool)->Result<Self>{let root=crate::profile_paths::legacy_data_root();let file=root.join("accounts.v1.json");let key=device_key(&root)?;let (mut registry,warning)=match read_registry(&file,&key){Ok(registry)=>(registry,None),Err(_)=>(Registry::default(),Some("Saved sign-ins could not be read. Use your username and password to recover access; your profile data has been kept.".into()))};let owner=root.join("first-profile");if owner.is_file(){let id=std::fs::read_to_string(&owner)?;crate::profile_paths::profile_root(id.trim())?;registry.first_profile=Some(id.trim().into());}
  if registry.first_profile.is_none()&&std::fs::read_dir(root.join("profiles")).ok().is_some_and(|entries|entries.flatten().any(|entry|entry.file_name().to_str().is_some_and(|id|id!=GUEST_ID&&crate::profile_paths::profile_root(id).is_ok()))){registry.first_profile=Some("00000000-0000-0000-0000-000000000000".into());}
  let required=!headless||root.join("profiles").join(GUEST_ID).exists()||registry.first_profile.is_some()||file.exists()||file.with_extension("backup").exists()||owner.exists();crate::profile_paths::initialize(required);
@@ -68,7 +80,7 @@ impl Manager {
  let required=required||require_profile;if required{crate::profile_paths::initialize(true);}
  let builder=reqwest::Client::builder().connect_timeout(Duration::from_secs(4)).timeout(Duration::from_secs(15)).redirect(reqwest::redirect::Policy::none()).user_agent("PlazCode-accounts/1");
  #[cfg(debug_assertions)]let builder=if let Ok(path)=std::env::var("NODE_EXTRA_CA_CERTS"){builder.add_root_certificate(reqwest::Certificate::from_pem(&std::fs::read(path)?)?)}else{builder};
- Ok(Self{root,file,key,registry:Mutex::new(registry),active:RwLock::new(None),required:AtomicBool::new(required),client:builder.build()?,service,warning:RwLock::new(warning),#[cfg(debug_assertions)]service_access:std::env::var("PLAZCODE_ACCOUNT_SERVICE_ACCESS").ok()})}
+ Ok(Self{root,file,key,registry:Mutex::new(registry),active:RwLock::new(None),required:AtomicBool::new(required),client:builder.build()?,service,warning:RwLock::new(warning),#[cfg(debug_assertions)]service_access:std::env::var("PLAZCODE_ACCOUNT_SERVICE_ACCESS").ok(),owner_resets:RwLock::new(Value::Null)})}
  pub fn begin_profile_mode(&self){self.required.store(true,Ordering::Release);}
  pub fn required(&self)->bool{self.required.load(Ordering::Acquire)}
  pub fn active(&self)->Option<Active>{self.active.read().unwrap_or_else(|e|e.into_inner()).clone()}
@@ -131,6 +143,7 @@ impl Manager {
    Ok(value)=>{
     if let Some(current)=self.active.write().unwrap_or_else(|e|e.into_inner()).as_mut(){
      if let Some(owner)=value["is_owner"].as_bool(){current.is_owner=owner;}
+     *self.owner_resets.write().unwrap_or_else(|e|e.into_inner())=if current.is_owner{value["reset_requests"].clone()}else{Value::Null};
      if let Some(uid)=value["user_id"].as_str().filter(|s|!s.is_empty()){current.user_id=uid.to_string();}
     }
     Ok(true)
@@ -157,8 +170,80 @@ impl Manager {
   anyhow::ensure!(ram_owner_token.is_some()||token.is_some(),"Sign in as owner or enter an owner token first.");
   self.request_once_with(method,path,body,token.as_deref(),ram_owner_token).await
  }
+ /// Pending password reset requests for owners (from the last heartbeat), for notifications.
+ pub fn owner_reset_alert(&self)->Value{if !self.active().is_some_and(|a|a.is_owner){return Value::Null;}self.owner_resets.read().unwrap_or_else(|e|e.into_inner()).clone()}
+ fn save_registry(&self,registry:&Registry)->Result<()>{if !self.file.as_os_str().is_empty(){atomic_registry(&self.file,registry,&self.key)?;}Ok(())}
+ /// This computer's reset requests, without their secrets.
+ pub async fn reset_requests(&self)->Value{Value::Array(self.registry.lock().await.reset_requests.iter().map(ResetTicket::view).collect())}
+ /// Ask the owners to approve a password reset for `name`, from this computer.
+ pub async fn request_reset(&self,name:&str,note:&str)->Result<Value>{
+  anyhow::ensure!(name.len()>=3&&name.len()<=32&&name.as_bytes()[0].is_ascii_alphanumeric()&&name.bytes().all(|b|b.is_ascii_alphanumeric()||b"_.-".contains(&b)),"Enter the username of the profile you can't log in to");
+  if let Some(open)=self.registry.lock().await.reset_requests.iter().find(|t|t.open()){return Err(failure(409,"reset_request_exists",&format!("You already have a password reset request for {}. Cancel it before sending a new one.",open.username)));}
+  if let Some(ban)=self.registry.lock().await.device_ban.clone(){return Err(failure(403,if ban.terminated{"account_terminated"}else{"account_banned"},"Banned computers cannot request a password reset."));}
+  let note:String=note.chars().filter(|c|!c.is_control()).take(200).collect();
+  let mut last=None;
+  for attempt in 0..5u64{
+   if attempt>0{tokio::time::sleep(Duration::from_millis(1250*attempt)).await;}
+   let proof=self.proof().await?;
+   match self.request_once(reqwest::Method::POST,"/v1/password/reset-request",Some(json!({"username":name,"note":note,"proof":proof})),None).await{
+    Ok(value)=>{
+     let secret=value["secret"].as_str().filter(|s|s.len()==64&&s.bytes().all(|b|b.is_ascii_hexdigit())).context("The account service did not return a reset request")?.to_string();
+     let id=value["request"]["id"].as_str().filter(|s|s.len()==32&&s.bytes().all(|b|b.is_ascii_hexdigit())).context("The account service did not return a reset request")?.to_string();
+     let mut ticket=ResetTicket{id,secret,username:value["request"]["username"].as_str().unwrap_or(name).chars().take(32).collect(),status:"pending".into(),created_at:now(),expires_at:0,deny_reason:String::new()};ticket.update(&value["request"]);
+     let view=ticket.view();
+     let mut registry=self.registry.lock().await;registry.reset_requests.retain(|t|t.open());registry.reset_requests.push(ticket);self.save_registry(&registry)?;
+     return Ok(view);
+    }
+    Err(error)=>{if error.downcast_ref::<AccountError>().is_some_and(|e|e.code=="busy"||e.code=="challenge_expired")&&attempt<4{last=Some(error);continue;}return Err(error);}
+   }
+  }
+  Err(last.unwrap_or_else(||anyhow::anyhow!("Could not send the reset request")))
+ }
+ /// Ask the service where this computer's reset requests stand. Closed requests
+ /// (denied, expired, cancelled, finished) are returned once and then forgotten.
+ pub async fn refresh_reset_requests(&self)->Result<Value>{
+  let tickets:Vec<ResetTicket>=self.registry.lock().await.reset_requests.clone();
+  if tickets.is_empty(){return Ok(json!([]));}
+  let body=json!({"requests":tickets.iter().map(|t|json!({"id":t.id,"secret":t.secret})).collect::<Vec<_>>()});
+  let answer=match self.request_once(reqwest::Method::POST,"/v1/password/reset-status",Some(body),None).await{Ok(v)=>v,Err(_)=>return Ok(self.reset_requests().await)};
+  let mut registry=self.registry.lock().await;
+  for item in answer["requests"].as_array().cloned().unwrap_or_default(){
+   if let Some(t)=registry.reset_requests.iter_mut().find(|t|Some(t.id.as_str())==item["id"].as_str()){if item["status"]=="unknown"{t.status="expired".into();}else{t.update(&item);}}
+  }
+  let views=Value::Array(registry.reset_requests.iter().map(ResetTicket::view).collect());
+  registry.reset_requests.retain(|t|t.open());self.save_registry(&registry)?;
+  Ok(views)
+ }
+ pub async fn cancel_reset(&self,id:&str)->Result<Value>{
+  let ticket=self.registry.lock().await.reset_requests.iter().find(|t|t.id==id).cloned().context("That reset request is no longer on this computer")?;
+  let result=self.request_once(reqwest::Method::POST,"/v1/password/reset-cancel",Some(json!({"id":ticket.id,"secret":ticket.secret})),None).await;
+  if let Err(error)=&result{if !error.downcast_ref::<AccountError>().is_some_and(|e|e.status==404){return Err(result.err().unwrap());}}
+  let mut registry=self.registry.lock().await;registry.reset_requests.retain(|t|t.id!=id);self.save_registry(&registry)?;
+  Ok(json!({"ok":true}))
+ }
+ /// The owners approved: set the new password on this computer and sign in.
+ pub async fn finish_reset(&self,id:&str,new_password:&str)->Result<Candidate>{
+  anyhow::ensure!(new_password.chars().count()>=10&&new_password.len()<=512,"Use a new password of at least 10 characters");
+  let ticket=self.registry.lock().await.reset_requests.iter().find(|t|t.id==id).cloned().context("That reset request is no longer on this computer")?;
+  let mut outcome=None;
+  for attempt in 0..5u64{
+   if attempt>0{tokio::time::sleep(Duration::from_millis(1250*attempt)).await;}
+   let proof=self.proof().await?;
+   match self.request_once(reqwest::Method::POST,"/v1/password/reset-finish",Some(json!({"id":ticket.id,"secret":ticket.secret,"new_password":new_password,"proof":proof})),None).await{
+    Ok(value)=>{outcome=Some(Ok(value));break;}
+    Err(error)=>{if error.downcast_ref::<AccountError>().is_some_and(|e|e.code=="busy"||e.code=="challenge_expired")&&attempt<4{continue;}outcome=Some(Err(error));break;}
+   }
+  }
+  let value=match outcome.context("Could not finish the password reset")?{
+   Ok(value)=>value,
+   Err(error)=>{if error.downcast_ref::<AccountError>().is_some_and(|e|e.status==410||e.status==404){let mut registry=self.registry.lock().await;registry.reset_requests.retain(|t|t.id!=id);self.save_registry(&registry)?;}return Err(error);}
+  };
+  let candidate=self.candidate_from(&value,None).await?;
+  let mut registry=self.registry.lock().await;registry.reset_requests.retain(|t|t.id!=id);self.save_registry(&registry)?;
+  Ok(candidate)
+ }
  pub async fn has_saved(&self,id:&str)->bool{if id==GUEST_ID{return self.root.join("profiles").join(GUEST_ID).join(".profile-ready").is_file();}self.registry.lock().await.profiles.contains_key(id)}
- pub async fn portal(&self)->Value{let registry=self.registry.lock().await;let profiles=registry.profiles.values().map(|p|json!({"id":p.id,"username":p.username,"user_id":p.user_id,"picture_revision":crate::profile_picture::revision(&p.id),"appearance":crate::profile_paths::profile_root(&p.id).ok().filter(|root|root.join("plazcode-settings.json").is_file()).map(|root|appearance(&root)).unwrap_or_else(||p.appearance.clone()),"remembered":p.token.is_some()&&p.expires_at>now()})).collect::<Vec<_>>();json!({"enabled":self.required(),"profiles":profiles,"active":self.active(),"warning":self.warning.read().unwrap_or_else(|e|e.into_inner()).clone(),"device_ban":registry.device_ban})}
+ pub async fn portal(&self)->Value{let registry=self.registry.lock().await;let profiles=registry.profiles.values().map(|p|json!({"id":p.id,"username":p.username,"user_id":p.user_id,"picture_revision":crate::profile_picture::revision(&p.id),"appearance":crate::profile_paths::profile_root(&p.id).ok().filter(|root|root.join("plazcode-settings.json").is_file()).map(|root|appearance(&root)).unwrap_or_else(||p.appearance.clone()),"remembered":p.token.is_some()&&p.expires_at>now()})).collect::<Vec<_>>();json!({"enabled":self.required(),"profiles":profiles,"active":self.active(),"warning":self.warning.read().unwrap_or_else(|e|e.into_inner()).clone(),"device_ban":registry.device_ban,"reset_requests":registry.reset_requests.iter().map(ResetTicket::view).collect::<Vec<_>>()})}
  pub async fn check_ban_status(&self)->Result<Value>{
   let ban=self.registry.lock().await.device_ban.clone();
   let path=match &ban{
@@ -215,7 +300,7 @@ impl Manager {
   if !status.is_success(){
    crate::events::record("app","warn","account.service","Account request did not finish",json!({"path":path,"status":status.as_u16()}));
    let message=value["error"].as_str().unwrap_or("The account service could not finish this request.").chars().take(240).collect::<String>();
-   let code=if status.as_u16()==403&&(value["terminated"].as_bool()==Some(true)||value["code"].as_str()==Some("account_terminated")){"account_terminated"}else if status.as_u16()==403&&(value["code"].as_str()==Some("account_banned")||value["banned"].as_bool()==Some(true)){"account_banned"}else if status.as_u16()==429{if message.starts_with("Sign-in is busy."){"busy"}else{"rate_limited"}}else if status.is_server_error(){"offline"}else if value["code"].as_str()==Some("password_change_required"){"password_change_required"}else if value["code"].as_str()==Some("temporary_password_expired"){"temporary_password_expired"}else if status.as_u16()==401&&message.contains("challenge"){"challenge_expired"}else if status.as_u16()==401{"password_required"}else{"service_error"};
+   let code=if status.as_u16()==403&&(value["terminated"].as_bool()==Some(true)||value["code"].as_str()==Some("account_terminated")){"account_terminated"}else if status.as_u16()==403&&(value["code"].as_str()==Some("account_banned")||value["banned"].as_bool()==Some(true)){"account_banned"}else if status.as_u16()==429{if message.starts_with("Sign-in is busy."){"busy"}else{"rate_limited"}}else if status.is_server_error(){"offline"}else if value["code"].as_str()==Some("password_change_required"){"password_change_required"}else if value["code"].as_str()==Some("reset_request_exists"){"reset_request_exists"}else if value["code"].as_str()==Some("reset_request_closed"){"reset_request_closed"}else if value["code"].as_str()==Some("temporary_password_expired"){"temporary_password_expired"}else if status.as_u16()==401&&message.contains("challenge"){"challenge_expired"}else if status.as_u16()==401{"password_required"}else{"service_error"};
    return Err(AccountError{status:status.as_u16(),code,message}.into());
   }
   Ok(value)
@@ -296,6 +381,9 @@ impl Manager {
     return Err(error);
    }
   };
+  self.candidate_from(&value,id).await
+ }
+ async fn candidate_from(&self,value:&Value,id:Option<&str>)->Result<Candidate>{
   let profile=&value["profile"];let remote_id=profile["id"].as_str().context("Account identity is missing")?.to_string();crate::profile_paths::profile_root(&remote_id)?;anyhow::ensure!(remote_id!=GUEST_ID,"Invalid online account identity");if let Some(id)=id{anyhow::ensure!(id==remote_id,"The selected profile does not match this account");}let token=value["token"].as_str().filter(|s|s.len()==64&&s.bytes().all(|b|b.is_ascii_hexdigit())).context("Invalid account session")?.to_string();let username=profile["username"].as_str().filter(|s|!s.is_empty()&&s.len()<=32).context("Invalid account username")?.to_string();let user_id=profile["user_id"].as_str().unwrap_or("").to_string();let is_owner=profile["is_owner"].as_bool().unwrap_or(false);self.clear_device_ban().await;Ok(Candidate{saved:Saved{id:remote_id,username,user_id,token:Some(token),expires_at:value["expires_at"].as_u64().context("Invalid session expiry")?,appearance:Value::Null,ui_migrated:false},offline:false,is_owner})
  }
  pub async fn commit(&self,candidate:Candidate)->Result<Active>{self.required.store(true,Ordering::Release);let mut registry=self.registry.lock().await;registry.device_ban=None;let mut saved=candidate.saved;if let Some(previous)=registry.profiles.get(&saved.id){saved.appearance=previous.appearance.clone();saved.ui_migrated=previous.ui_migrated;if saved.user_id.is_empty(){saved.user_id=previous.user_id.clone();}}anyhow::ensure!(registry.profiles.contains_key(&saved.id)||registry.profiles.len()<50,"This computer already has 50 saved profiles. Remove a saved sign-in first.");if registry.first_profile.is_none(){let owner=self.root.join("first-profile");if owner.exists(){registry.first_profile=Some(std::fs::read_to_string(&owner)?.trim().into());}else{write_private(&owner,saved.id.as_bytes())?;registry.first_profile=Some(saved.id.clone());}}
@@ -396,7 +484,7 @@ fn solve(id:&str,bits:u32)->Result<u32>{let prefix=format!("{id}:");let mut cont
 
 #[cfg(test)]mod tests{
  use super::*;
- #[test]fn tokens_are_encrypted_authenticated_and_key_bound(){let registry=Registry{profiles:BTreeMap::from([("12345678-1234-1234-1234-123456789abc".into(),Saved{id:"12345678-1234-1234-1234-123456789abc".into(),username:"UniquePrivateProfileName".into(),user_id:"PC-2345-6789".into(),token:Some("a".repeat(64)),expires_at:1,appearance:Value::Null,ui_migrated:false})]),first_profile:None,device_ban:None};let bytes=seal(&registry,&[7;32]).unwrap();let text=String::from_utf8(bytes.clone()).unwrap();assert!(!text.contains("UniquePrivateProfileName"));assert!(!text.contains(&"a".repeat(64)));assert_eq!(open(&bytes,&[7;32]).unwrap().profiles.len(),1);assert!(open(&bytes,&[8;32]).is_err());let mut modified:Value=serde_json::from_slice(&bytes).unwrap();modified["nonce"]=json!("0".repeat(24));assert!(open(&serde_json::to_vec(&modified).unwrap(),&[7;32]).is_err());}
+ #[test]fn tokens_are_encrypted_authenticated_and_key_bound(){let registry=Registry{profiles:BTreeMap::from([("12345678-1234-1234-1234-123456789abc".into(),Saved{id:"12345678-1234-1234-1234-123456789abc".into(),username:"UniquePrivateProfileName".into(),user_id:"PC-2345-6789".into(),token:Some("a".repeat(64)),expires_at:1,appearance:Value::Null,ui_migrated:false})]),first_profile:None,device_ban:None,reset_requests:Vec::new()};let bytes=seal(&registry,&[7;32]).unwrap();let text=String::from_utf8(bytes.clone()).unwrap();assert!(!text.contains("UniquePrivateProfileName"));assert!(!text.contains(&"a".repeat(64)));assert_eq!(open(&bytes,&[7;32]).unwrap().profiles.len(),1);assert!(open(&bytes,&[8;32]).is_err());let mut modified:Value=serde_json::from_slice(&bytes).unwrap();modified["nonce"]=json!("0".repeat(24));assert!(open(&serde_json::to_vec(&modified).unwrap(),&[7;32]).is_err());}
  #[test]fn proof_uses_the_server_protocol(){let id="0".repeat(48);let nonce=solve(&id,8).unwrap();assert_eq!(ring::digest::digest(&ring::digest::SHA256,format!("{id}:{nonce}").as_bytes()).as_ref()[0],0);}
  #[test]fn registry_recovers_the_last_complete_backup(){let dir=std::env::temp_dir().join(format!("plazcode-profile-crypto-{}",hex(&random(6).unwrap())));private_dir(&dir).unwrap();let path=dir.join("accounts.v1.json");let registry=Registry::default();atomic_registry(&path,&registry,&[4;32]).unwrap();atomic_registry(&path,&registry,&[4;32]).unwrap();std::fs::write(&path,b"broken").unwrap();assert!(read_registry(&path,&[4;32]).is_ok());assert!(read_registry(&path,&[5;32]).is_err());std::fs::remove_dir_all(dir).unwrap();}
 }
@@ -540,5 +628,54 @@ impl ResultRoutes{
   for bad_name in ["BadSlurNigger","Faggot123","PornStar99","HentaiKing","BadCoonGuy","NaziDev","PedoBear1"]{
    assert!(!is_appropriate_username(bad_name),"expected blocked: {bad_name}");
   }
+ }
+}
+
+#[cfg(test)]mod reset_request_tests{
+ use super::*;
+ use std::sync::Arc;
+ #[derive(Default)]struct Fake{status:String,finished:u32,cancelled:u32,requests:u32}
+ async fn handler(axum::extract::State(fake):axum::extract::State<Arc<Mutex<Fake>>>,uri:axum::http::Uri,body:Option<axum::Json<Value>>)->axum::response::Response{
+  use axum::response::IntoResponse;let body=body.map(|b|b.0).unwrap_or(Value::Null);let mut f=fake.lock().await;
+  let secret="5".repeat(64);let id="a".repeat(32);
+  match uri.path(){
+   "/v1/challenge"=>axum::Json(json!({"id":"1".repeat(48),"bits":4})).into_response(),
+   "/v1/password/reset-request"=>{f.requests+=1;assert_eq!(body["username"],"ForgotPass");assert_eq!(body["note"],"Discord: me");f.status="pending".into();(axum::http::StatusCode::CREATED,axum::Json(json!({"ok":true,"secret":secret,"request":{"id":id,"username":"ForgotPass","status":"pending","created_at":1,"expires_at":2}}))).into_response()},
+   "/v1/password/reset-status"=>{assert_eq!(body["requests"][0]["secret"],secret);axum::Json(json!({"ok":true,"requests":[{"id":id,"username":"ForgotPass","status":f.status,"created_at":1,"expires_at":3,"deny_reason":if f.status=="denied"{"Not verified"}else{""}}]})).into_response()},
+   "/v1/password/reset-cancel"=>{f.cancelled+=1;axum::Json(json!({"ok":true})).into_response()},
+   "/v1/password/reset-finish"=>{f.finished+=1;assert_eq!(body["secret"],secret);assert_eq!(body["new_password"],"brand-new-password");axum::Json(json!({"profile":{"id":"12345678-1234-4234-8234-123456789abc","username":"ForgotPass","user_id":"PC-2345-6789"},"token":"b".repeat(64),"expires_at":now()+86400000})).into_response()},
+   other=>panic!("unexpected {other}"),
+  }
+ }
+ async fn server()->(Manager,Arc<Mutex<Fake>>,tokio::task::JoinHandle<()>){
+  let fake=Arc::new(Mutex::new(Fake::default()));
+  let app=axum::Router::new().fallback(handler).with_state(fake.clone());
+  let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();let address=listener.local_addr().unwrap();
+  let task=tokio::spawn(async move{axum::serve(listener,app).await.unwrap();});
+  let mut manager=Manager::disabled();manager.service=format!("http://{address}");(manager,fake,task)
+ }
+ #[tokio::test]async fn request_waits_then_approval_lets_this_computer_set_a_new_password(){
+  let(manager,fake,task)=server().await;
+  let sent=manager.request_reset("ForgotPass","Discord: me").await.unwrap();assert_eq!(sent["status"],"pending");
+  assert!(!manager.portal().await.to_string().contains(&"5".repeat(64)),"the secret never reaches the UI");
+  let dup=manager.request_reset("ForgotPass","Discord: me").await.err().unwrap().downcast::<AccountError>().unwrap();assert_eq!(dup.code,"reset_request_exists");
+  assert_eq!(fake.lock().await.requests,1,"a second request is refused on this computer before reaching the service");
+  assert_eq!(manager.refresh_reset_requests().await.unwrap()[0]["status"],"pending");
+  fake.lock().await.status="approved".into();
+  assert_eq!(manager.refresh_reset_requests().await.unwrap()[0]["status"],"approved");
+  assert!(manager.finish_reset(&"a".repeat(32),"short").await.is_err());
+  let candidate=manager.finish_reset(&"a".repeat(32),"brand-new-password").await.unwrap();assert_eq!(candidate.saved.username,"ForgotPass");assert!(candidate.saved.token.is_some());
+  assert_eq!(manager.reset_requests().await,json!([]),"a finished request is forgotten");
+  assert_eq!(fake.lock().await.finished,1);task.abort();
+ }
+ #[tokio::test]async fn cancel_allows_a_new_request_and_denials_show_once(){
+  let(manager,fake,task)=server().await;
+  manager.request_reset("ForgotPass","Discord: me").await.unwrap();
+  manager.cancel_reset(&"a".repeat(32)).await.unwrap();assert_eq!(fake.lock().await.cancelled,1);assert_eq!(manager.reset_requests().await,json!([]));
+  manager.request_reset("ForgotPass","Discord: me").await.unwrap();assert_eq!(fake.lock().await.requests,2);
+  fake.lock().await.status="denied".into();
+  let shown=manager.refresh_reset_requests().await.unwrap();assert_eq!(shown[0]["status"],"denied");assert_eq!(shown[0]["deny_reason"],"Not verified");
+  assert_eq!(manager.reset_requests().await,json!([]),"a denial is shown once, then forgotten");
+  task.abort();
  }
 }

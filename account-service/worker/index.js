@@ -1,4 +1,4 @@
-import {ApiError,SESSION_MS,BODY_LIMIT,TEMP_PASSWORD_MS,normalizeUserId,generateUserId,temporaryPassword,randomHex,sha,strict,username,validateRegistrationUsername,password,same,verifier,boundedJson,document as cleanDocument} from '../lib/protocol.js';
+import {ApiError,SESSION_MS,BODY_LIMIT,TEMP_PASSWORD_MS,RESET_PENDING_MS,RESET_APPROVED_MS,resetNote,normalizeUserId,generateUserId,temporaryPassword,randomHex,sha,strict,username,validateRegistrationUsername,password,same,verifier,boundedJson,document as cleanDocument} from '../lib/protocol.js';
 const PROOF_BITS=20;
 const ONLINE_WINDOW_MS=150000;
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"};
@@ -96,7 +96,34 @@ async function ensureSchema(db){
  if(schemaReady)return;
  try{await run(db,'ALTER TABLE accounts ADD COLUMN temp_password_expires_at INTEGER');}
  catch(error){if(!/duplicate column/i.test(String(error?.message||error)))throw error;}
+ await run(db,'CREATE TABLE IF NOT EXISTS reset_requests (id TEXT PRIMARY KEY,account_id TEXT NOT NULL,username TEXT NOT NULL,user_id TEXT,device_hash TEXT NOT NULL,secret_hash TEXT NOT NULL,note TEXT,known_device INTEGER NOT NULL DEFAULT 0,status TEXT NOT NULL,created_at INTEGER NOT NULL,decided_at INTEGER,decided_by TEXT,deny_reason TEXT,approved_until INTEGER)');
+ await run(db,'CREATE INDEX IF NOT EXISTS reset_requests_status_idx ON reset_requests (status, created_at)');
+ await run(db,'CREATE INDEX IF NOT EXISTS reset_requests_device_idx ON reset_requests (device_hash, status)');
  schemaReady=true;
+}
+// What a stored request means right now: pending and approved requests run out.
+function resetStatus(row,now){
+ if(!row)return 'unknown';
+ if(row.status==='pending'&&row.created_at+RESET_PENDING_MS<=now)return 'expired';
+ if(row.status==='approved'&&!(row.approved_until>now))return 'expired';
+ return row.status;
+}
+function resetView(row,now){return {id:row.id,username:row.username,status:resetStatus(row,now),created_at:row.created_at,expires_at:row.status==='approved'?row.approved_until:row.created_at+RESET_PENDING_MS,deny_reason:row.deny_reason||''};}
+async function activeResetForDevice(db,dev,now){
+ const rows=await all(db,"SELECT * FROM reset_requests WHERE device_hash=? AND status IN ('pending','approved') ORDER BY created_at DESC",dev);
+ return (rows.results||[]).find(r=>['pending','approved'].includes(resetStatus(r,now)))||null;
+}
+// The requester proves it is the computer that asked with the secret it was given.
+async function resetBySecret(db,value,now){
+ if(!value||typeof value!=='object'||typeof value.id!=='string'||typeof value.secret!=='string'||!/^[a-f0-9]{32}$/.test(value.id)||!/^[a-f0-9]{64}$/.test(value.secret))throw new ApiError(400,'Invalid reset request.');
+ const row=await first(db,'SELECT * FROM reset_requests WHERE id=?',value.id);
+ if(!row||!same(await sha(value.secret),row.secret_hash))return null;
+ return row;
+}
+async function ownerResetSummary(db,now){
+ const rows=await all(db,"SELECT id,username,created_at FROM reset_requests WHERE status='pending' AND created_at>? ORDER BY created_at DESC LIMIT 50",now-RESET_PENDING_MS);
+ const list=rows.results||[];
+ return {pending:list.length,newest:list[0]?{id:list[0].id,username:list[0].username,created_at:list[0].created_at}:null};
 }
 function passwordChangeRequired(){const err=new ApiError(403,'This is a temporary password. Choose a new password to finish signing in.');err.extra={code:'password_change_required'};return err;}
 function temporaryPasswordExpired(){const err=new ApiError(401,'This temporary password has expired. Ask the PlazCode owner for a new one.');err.extra={code:'temporary_password_expired'};return err;}
@@ -219,6 +246,67 @@ export default {async fetch(request,env){
    await db.batch([db.prepare('UPDATE accounts SET salt=?,verifier=?,temp_password_expires_at=NULL WHERE id=? AND temp_password_expires_at IS NOT NULL').bind(salt,hash,account.id),db.prepare('DELETE FROM sessions WHERE account_id=?').bind(account.id)]);
    return json(await issue(db,account,now,env));
   }
+  if(path==='/v1/password/reset-request'&&request.method==='POST'){
+   // Someone who forgot their password asks the owners for a reset from this computer.
+   const dev=deviceHeader(request);
+   if(!dev)throw new ApiError(400,'Update PlazCode to request a password reset.');
+   const body=strict(await boundedJson(request),['username','note','proof']);
+   const name=username(body.username);const note=resetNote(body.note);await proof(db,body.proof,now);
+   await budget(db,'reset-req-day:'+Math.floor(now/86400000),5000,now+86400000);
+   await budget(db,'reset-req-dev:'+Math.floor(now/86400000)+':'+dev,8,now+86400000);
+   const devBan=await checkDeviceBan(db,dev);if(devBan)throw bannedError(devBan.reason,Boolean(devBan.permanent));
+   const existing=await activeResetForDevice(db,dev,now);
+   if(existing){const err=new ApiError(409,'You already have a password reset request. Cancel it before sending a new one.');err.extra={code:'reset_request_exists',request:resetView(existing,now)};throw err;}
+   const account=await first(db,'SELECT id,username,user_id,last_device_hash,banned_at,terminated_at,ban_reason FROM accounts WHERE username_key=?',name.key);
+   if(!account)throw new ApiError(404,'No PlazCode profile has that username.');
+   if(account.terminated_at||account.banned_at)throw bannedError(account.ban_reason,Boolean(account.terminated_at));
+   const uid=normalizeUserId(account.user_id||'');
+   const known=account.last_device_hash===dev||Boolean(uid&&await first(db,'SELECT device_hash FROM device_user_links WHERE device_hash=? AND user_id=?',dev,uid));
+   const id=randomHex(16),secret=randomHex(32);
+   await run(db,'INSERT INTO reset_requests (id,account_id,username,user_id,device_hash,secret_hash,note,known_device,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',id,account.id,account.username,uid||null,dev,await sha(secret),note||null,known?1:0,'pending',now);
+   return json({ok:true,secret,request:resetView({id,username:account.username,status:'pending',created_at:now},now)},201);
+  }
+  if(path==='/v1/password/reset-status'&&request.method==='POST'){
+   const dev=deviceHeader(request);
+   const body=strict(await boundedJson(request),['requests']);
+   if(!Array.isArray(body.requests)||body.requests.length>5)throw new ApiError(400,'Invalid reset request.');
+   if(dev)await budget(db,'reset-status:'+Math.floor(now/900000)+':'+dev,200,now+900000);
+   const out=[];
+   for(const item of body.requests){const row=await resetBySecret(db,item,now);out.push(row?resetView(row,now):{id:String(item?.id||''),status:'unknown'});}
+   return json({ok:true,requests:out});
+  }
+  if(path==='/v1/password/reset-cancel'&&request.method==='POST'){
+   const body=strict(await boundedJson(request),['id','secret']);
+   const row=await resetBySecret(db,body,now);
+   if(!row)throw new ApiError(404,'That reset request was not found.');
+   if(['pending','approved'].includes(resetStatus(row,now)))await run(db,"UPDATE reset_requests SET status='cancelled',decided_at=? WHERE id=?",now,row.id);
+   return json({ok:true,request:resetView({...row,status:['pending','approved'].includes(resetStatus(row,now))?'cancelled':row.status},now)});
+  }
+  if(path==='/v1/password/reset-finish'&&request.method==='POST'){
+   // Approved: the computer that asked sets a new password and is signed in.
+   const dev=deviceHeader(request);
+   const body=strict(await boundedJson(request),['id','secret','new_password','proof']);
+   password(body.new_password);await proof(db,body.proof,now);
+   const row=await resetBySecret(db,body,now);
+   if(!row)throw new ApiError(404,'That reset request was not found.');
+   if(!dev||!same(dev,row.device_hash))throw new ApiError(403,'This password reset can only be finished on the computer that asked for it.');
+   const state=resetStatus(row,now);
+   if(state==='pending')throw new ApiError(409,'An owner has not approved this request yet.');
+   if(state!=='approved'){const err=new ApiError(410,state==='expired'?'This password reset approval has run out. Send a new request.':'This password reset request is no longer open.');err.extra={code:'reset_request_closed',request:resetView(row,now)};throw err;}
+   const account=await first(db,'SELECT id,username,username_key,user_id,last_device_hash,banned_at,terminated_at,ban_reason FROM accounts WHERE id=?',row.account_id);
+   if(!account)throw new ApiError(404,'That profile no longer exists.');
+   if(account.terminated_at||account.banned_at)throw bannedError(account.ban_reason,Boolean(account.terminated_at));
+   const devBan=await checkDeviceBan(db,dev);if(devBan)throw bannedError(devBan.reason,Boolean(devBan.permanent));
+   const uid=await ensureAccountUserId(db,account,dev,now);
+   const uidBan=await findUserIdBan(db,uid);if(uidBan)throw bannedError(uidBan.reason,uidBan.permanent);
+   const salt=randomHex(32),hash=await verifier(body.new_password,salt);
+   await db.batch([
+    db.prepare('UPDATE accounts SET salt=?,verifier=?,temp_password_expires_at=NULL,last_device_hash=? WHERE id=?').bind(salt,hash,dev,account.id),
+    db.prepare('DELETE FROM sessions WHERE account_id=?').bind(account.id),
+    db.prepare("UPDATE reset_requests SET status='completed',decided_at=COALESCE(decided_at,?) WHERE id=?").bind(now,row.id),
+   ]);
+   return json(await issue(db,{...account,user_id:uid},now,env));
+  }
   if(path==='/v1/session'&&request.method==='GET'){const auth=await session(db,request,now,env);const expires=now+SESSION_MS;await run(db,'UPDATE sessions SET expires_at=? WHERE hash=?',expires,auth.hash);await run(db,'UPDATE accounts SET last_seen_at=? WHERE id=?',now,auth.id);return json({profile:{id:auth.id,username:auth.username,user_id:auth.user_id,is_owner:auth.is_owner},expires_at:expires});}
   if(path==='/v1/session'&&request.method==='DELETE'){const auth=await session(db,request,now,env);await run(db,'DELETE FROM sessions WHERE hash=?',auth.hash);return json({ok:true});}
   if(path==='/v1/heartbeat'&&request.method==='POST'){
@@ -231,7 +319,8 @@ export default {async fetch(request,env){
    const seenAt=closing?0:now;
    if(appVersion){await run(db,'UPDATE accounts SET last_seen_at=?,app_version=? WHERE id=?',seenAt,appVersion,auth.id);}
    else{await run(db,'UPDATE accounts SET last_seen_at=? WHERE id=?',seenAt,auth.id);}
-   return json({ok:true,online:!closing,is_owner:auth.is_owner,user_id:auth.user_id,last_seen_at:seenAt});
+   const resets=auth.is_owner?await ownerResetSummary(db,now):undefined;
+   return json({ok:true,online:!closing,is_owner:auth.is_owner,user_id:auth.user_id,last_seen_at:seenAt,...(resets?{reset_requests:resets}:{})});
   }
   if(path==='/v1/sync'&&request.method==='GET'){const auth=await session(db,request,now,env);await run(db,'UPDATE accounts SET last_seen_at=? WHERE id=?',now,auth.id);const row=await first(db,'SELECT revision,document FROM documents WHERE account_id=?',auth.id);return json({revision:row?.revision||0,document:row?JSON.parse(row.document):{settings:{},skills:{}}});}
   if(path==='/v1/sync'&&request.method==='PUT'){
@@ -439,6 +528,33 @@ export default {async fetch(request,env){
    await db.batch(stmts);
    for(const dev of devices)await recordDeviceBan(db,dev,{id:target.id,username:target.username,ban_reason:reason},true,now);
    return json({ok:true,id:targetId,username:target.username,user_id:uid,affected_ids:accounts.map(a=>a.id),banned:true,terminated:true,terminated_at:now,ban_reason:reason});
+  }
+  if(path==='/v1/owner/reset-requests'&&request.method==='GET'){
+   await requireOwner(db,request,env,now);
+   const rows=await all(db,'SELECT r.*,a.banned_at,a.terminated_at FROM reset_requests r LEFT JOIN accounts a ON a.id=r.account_id WHERE r.created_at>? ORDER BY r.created_at DESC LIMIT 200',now-30*86400000);
+   const grantRows=await all(db,'SELECT target_key FROM owner_grants');const grantSet=new Set((grantRows.results||[]).map(g=>g.target_key));
+   const list=(rows.results||[]).map(r=>{const uid=normalizeUserId(r.user_id||'')||'';return {...resetView(r,now),account_id:r.account_id,user_id:uid,note:r.note||'',known_device:Boolean(r.known_device),decided_at:r.decided_at||null,decided_by:r.decided_by||'',approved_until:r.approved_until||null,banned:Boolean(r.banned_at||r.terminated_at),is_owner:Boolean(uid&&(isPrimaryOwnerUserId(uid,env)||grantSet.has(`uid:${uid}`)))};});
+   return json({ok:true,requests:list,pending:list.filter(r=>r.status==='pending').length});
+  }
+  const decideMatch=path.match(/^\/v1\/owner\/reset-requests\/([a-f0-9]{32})\/(approve|deny)$/);
+  if(decideMatch&&request.method==='POST'){
+   const ownerCtx=await requireOwner(db,request,env,now);
+   let body={};try{body=await boundedJson(request,2048);}catch(error){if(!(error instanceof ApiError)||error.status!==400)throw error;}
+   const row=await first(db,'SELECT r.*,a.terminated_at,a.banned_at FROM reset_requests r LEFT JOIN accounts a ON a.id=r.account_id WHERE r.id=?',decideMatch[1]);
+   if(!row)throw new ApiError(404,'That reset request was not found.');
+   const state=resetStatus(row,now),by=ownerCtx.auth?.username||'owner-token';
+   if(decideMatch[2]==='approve'){
+    if(state!=='pending')throw new ApiError(409,state==='approved'?'This request is already approved.':'This request is no longer waiting for a decision.');
+    if(row.terminated_at||row.banned_at)throw new ApiError(400,'Banned profiles cannot reset their password.');
+    if(ownerCtx.mode!=='token'&&await isOwnerAccount(db,{user_id:row.user_id},env))throw new ApiError(400,'Owner passwords cannot be reset from the Owner Panel.');
+    await run(db,"UPDATE reset_requests SET status='approved',decided_at=?,decided_by=?,approved_until=? WHERE id=? AND status='pending'",now,by,now+RESET_APPROVED_MS,row.id);
+   }else{
+    if(!['pending','approved'].includes(state))throw new ApiError(409,'This request is no longer open.');
+    const reason=typeof body?.reason==='string'?body.reason.replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,200):'';
+    await run(db,"UPDATE reset_requests SET status='denied',decided_at=?,decided_by=?,deny_reason=? WHERE id=?",now,by,reason||null,row.id);
+   }
+   const updated=await first(db,'SELECT * FROM reset_requests WHERE id=?',row.id);
+   return json({ok:true,request:{...resetView(updated,now),decided_by:updated.decided_by||''}});
   }
   const resetMatch=path.match(/^\/v1\/owner\/users\/([A-Za-z0-9-]{4,80})\/reset-password$/);
   if(resetMatch&&request.method==='POST'){

@@ -99,6 +99,11 @@ export async function verifier(secret,salt){
 // Owner-issued temporary password: three groups of four from the unambiguous
 // User ID alphabet (60 bits), e.g. K7QM-2HXP-9RTA. Long enough for password().
 export const TEMP_PASSWORD_MS=24*60*60*1000;
+// Password reset requests (2026-11-28): a pending request waits up to 7 days for an
+// owner; an approved one can be used for 24 hours, only on the computer that asked.
+export const RESET_PENDING_MS=7*24*60*60*1000;
+export const RESET_APPROVED_MS=24*60*60*1000;
+export function resetNote(value){if(value===undefined||value===null)return '';if(typeof value!=='string')throw new ApiError(400,'Invalid note.');return value.replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,200);}
 export function temporaryPassword(){const raw=crypto.getRandomValues(new Uint8Array(12));let out='';for(let i=0;i<12;i++){if(i&&i%4===0)out+='-';out+=USER_ID_ALPHABET[raw[i]&31];}return out;}
 export async function boundedJson(request,limit=4096){
  const reader=request.body?.getReader();let total=0;const chunks=[];

@@ -288,3 +288,70 @@ test('owner password reset: temporary password, forced new password, expiry and 
  assert.equal(refused.status,400,JSON.stringify(refused.data));assert.match(refused.data.error,/Owner passwords/);
  assert.equal((await call(db,'/v1/owner/users/missing-user-id/reset-password','POST',{},undefined,{'X-Owner-Token':'owner-admin-secret-999'},env)).status,404);
 });
+
+test('reset requests: one at a time per computer, owner approve/deny, finish only on the asking computer',async()=>{
+ const db=database();const env={OWNER_ADMIN_TOKEN:'owner-admin-secret-999'};const owner={'X-Owner-Token':'owner-admin-secret-999'};
+ const home={'x-plazcode-device':'a'.repeat(64)},other={'x-plazcode-device':'b'.repeat(64)};
+ const user=await call(db,'/v1/register','POST',{username:'ForgotPass',password:'test-only-password-old',proof:fixtureProof(db)},undefined,home,env);assert.equal(user.status,201);
+ // A device header is required, and the username must exist.
+ assert.equal((await call(db,'/v1/password/reset-request','POST',{username:'ForgotPass',proof:fixtureProof(db)},undefined,{},env)).status,400);
+ assert.equal((await call(db,'/v1/password/reset-request','POST',{username:'NobodyHere',proof:fixtureProof(db)},undefined,home,env)).status,404);
+ const sent=await call(db,'/v1/password/reset-request','POST',{username:'forgotpass',note:'Discord: forgot#1\u0007',proof:fixtureProof(db)},undefined,home,env);
+ assert.equal(sent.status,201,JSON.stringify(sent.data));assert.equal(sent.data.request.status,'pending');assert.equal(sent.data.secret.length,64);
+ const ticket={id:sent.data.request.id,secret:sent.data.secret};
+ // Only one open request per computer; cancelling allows a new one.
+ const dup=await call(db,'/v1/password/reset-request','POST',{username:'ForgotPass',proof:fixtureProof(db)},undefined,home,env);
+ assert.equal(dup.status,409);assert.equal(dup.data.code,'reset_request_exists');assert.equal(dup.data.request.id,ticket.id);
+ assert.equal((await call(db,'/v1/password/reset-cancel','POST',{id:ticket.id,secret:'f'.repeat(64)},undefined,home,env)).status,404,'wrong secret cannot cancel');
+ assert.equal((await call(db,'/v1/password/reset-cancel','POST',ticket,undefined,home,env)).data.request.status,'cancelled');
+ const again=await call(db,'/v1/password/reset-request','POST',{username:'ForgotPass',note:'Discord: forgot#1',proof:fixtureProof(db)},undefined,home,env);assert.equal(again.status,201);
+ const t2={id:again.data.request.id,secret:again.data.secret};
+ // Owners see it (with the known-computer badge and note) through the heartbeat count and the list.
+ const ownerHb=await call(db,'/v1/owner/reset-requests','GET',undefined,undefined,owner,env);
+ const listed=ownerHb.data.requests.find(r=>r.id===t2.id);assert.equal(listed.status,'pending');assert.equal(listed.known_device,true);assert.equal(listed.note,'Discord: forgot#1');assert.equal(ownerHb.data.pending,1);
+ assert(!JSON.stringify(ownerHb.data).includes(t2.secret),'owners never see the secret');
+ assert.equal((await call(db,'/v1/owner/reset-requests','GET',undefined,user.data.token,home,env)).status,403,'non-owners cannot list requests');
+ // A stranger's request from another computer is marked unknown.
+ const strangerDb=await call(db,'/v1/password/reset-request','POST',{username:'ForgotPass',proof:fixtureProof(db)},undefined,other,env);
+ assert.equal(strangerDb.status,201);assert.equal((await call(db,'/v1/owner/reset-requests','GET',undefined,undefined,owner,env)).data.requests.find(r=>r.id===strangerDb.data.request.id).known_device,false);
+ // Pending cannot be finished; status shows pending.
+ assert.equal((await call(db,'/v1/password/reset-status','POST',{requests:[t2]},undefined,home,env)).data.requests[0].status,'pending');
+ assert.equal((await call(db,'/v1/password/reset-finish','POST',{...t2,new_password:'test-only-password-new',proof:fixtureProof(db)},undefined,home,env)).status,409);
+ // Owner denies the stranger, approves the real one.
+ const denied=await call(db,'/v1/owner/reset-requests/'+strangerDb.data.request.id+'/deny','POST',{reason:'Not verified'},undefined,owner,env);
+ assert.equal(denied.data.request.status,'denied');
+ assert.deepEqual((await call(db,'/v1/password/reset-status','POST',{requests:[{id:strangerDb.data.request.id,secret:strangerDb.data.secret}]},undefined,other,env)).data.requests[0].deny_reason,'Not verified');
+ const approved=await call(db,'/v1/owner/reset-requests/'+t2.id+'/approve','POST',{},undefined,owner,env);
+ assert.equal(approved.status,200,JSON.stringify(approved.data));assert.equal(approved.data.request.status,'approved');
+ assert.equal((await call(db,'/v1/owner/reset-requests/'+t2.id+'/approve','POST',{},undefined,owner,env)).status,409);
+ // The old password still works until they choose a new one.
+ assert.equal((await call(db,'/v1/login','POST',{username:'ForgotPass',password:'test-only-password-old',proof:fixtureProof(db)},undefined,home,env)).status,200);
+ // Finishing needs the asking computer and the secret.
+ assert.equal((await call(db,'/v1/password/reset-finish','POST',{...t2,new_password:'test-only-password-new',proof:fixtureProof(db)},undefined,other,env)).status,403);
+ assert.equal((await call(db,'/v1/password/reset-finish','POST',{id:t2.id,secret:'e'.repeat(64),new_password:'test-only-password-new',proof:fixtureProof(db)},undefined,home,env)).status,404);
+ const done=await call(db,'/v1/password/reset-finish','POST',{...t2,new_password:'test-only-password-new',proof:fixtureProof(db)},undefined,home,env);
+ assert.equal(done.status,200,JSON.stringify(done.data));assert.equal(done.data.profile.username,'ForgotPass');assert.equal(done.data.token.length,64);
+ assert.equal((await call(db,'/v1/login','POST',{username:'ForgotPass',password:'test-only-password-old',proof:fixtureProof(db)},undefined,home,env)).status,401);
+ assert.equal((await call(db,'/v1/login','POST',{username:'ForgotPass',password:'test-only-password-new',proof:fixtureProof(db)},undefined,home,env)).status,200);
+ assert.equal((await call(db,'/v1/password/reset-finish','POST',{...t2,new_password:'test-only-password-x2',proof:fixtureProof(db)},undefined,home,env)).status,410,'a finished request cannot be reused');
+ // After finishing, this computer can ask again; approvals run out after 24 hours.
+ const third=await call(db,'/v1/password/reset-request','POST',{username:'ForgotPass',proof:fixtureProof(db)},undefined,home,env);assert.equal(third.status,201);
+ await call(db,'/v1/owner/reset-requests/'+third.data.request.id+'/approve','POST',{},undefined,owner,env);
+ db.sqlite.prepare('UPDATE reset_requests SET approved_until=1 WHERE id=?').run(third.data.request.id);
+ assert.equal((await call(db,'/v1/password/reset-status','POST',{requests:[{id:third.data.request.id,secret:third.data.secret}]},undefined,home,env)).data.requests[0].status,'expired');
+ const late=await call(db,'/v1/password/reset-finish','POST',{id:third.data.request.id,secret:third.data.secret,new_password:'test-only-password-x3',proof:fixtureProof(db)},undefined,home,env);
+ assert.equal(late.status,410);assert.equal(late.data.code,'reset_request_closed');
+ // Owner heartbeat carries the pending count for notifications.
+ const ownerEnv={...env,OWNER_USER_IDS:''};
+ const boss=await call(db,'/v1/register','POST',{username:'BossOwnerTwo',password:'test-only-password-boss',proof:fixtureProof(db)},undefined,{'x-plazcode-device':'d'.repeat(64)},ownerEnv);
+ await call(db,'/v1/owner/grants','POST',{target:boss.data.profile.user_id},undefined,owner,ownerEnv);
+ await call(db,'/v1/password/reset-request','POST',{username:'ForgotPass',proof:fixtureProof(db)},undefined,{'x-plazcode-device':'e'.repeat(64)},ownerEnv);
+ const hb=await call(db,'/v1/heartbeat','POST',{},boss.data.token,{'x-plazcode-device':'d'.repeat(64)},ownerEnv);
+ assert.equal(hb.data.reset_requests.pending,1);assert.equal(hb.data.reset_requests.newest.username,'ForgotPass');
+ const plainHb=await call(db,'/v1/heartbeat','POST',{},done.data.token,home,ownerEnv);assert.equal(plainHb.data.reset_requests,undefined,'non-owners get no reset info');
+ // Requests for owner accounts cannot be approved from an owner session.
+ const bossReq=await call(db,'/v1/password/reset-request','POST',{username:'BossOwnerTwo',proof:fixtureProof(db)},undefined,{'x-plazcode-device':'9'.repeat(64)},ownerEnv);
+ const bossLogin=await call(db,'/v1/login','POST',{username:'BossOwnerTwo',password:'test-only-password-boss',proof:fixtureProof(db)},undefined,{'x-plazcode-device':'d'.repeat(64)},ownerEnv);
+ const refused=await call(db,'/v1/owner/reset-requests/'+bossReq.data.request.id+'/approve','POST',{},bossLogin.data.token,{'x-plazcode-device':'d'.repeat(64)},ownerEnv);
+ assert.equal(refused.status,400);assert.match(refused.data.error,/Owner passwords/);
+});

@@ -59,6 +59,22 @@ const PlazCodeWorkshopUI = (() => {
 
 
 
+
+
+
+
+
+
+  ;
+
+
+
+
+
+
+
+
+
   ;
 
 
@@ -393,6 +409,7 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
 
       <div class="ws-pills" role="tablist" aria-label="Owner Panel sections">
         <button type="button" role="tab" data-ws-owner-tab="users" aria-selected="true" aria-pressed="true">Users <span data-ws="owner-users-count"></span></button>
+        <button type="button" role="tab" data-ws-owner-tab="resets" aria-selected="false" aria-pressed="false">Reset Requests <span data-ws="owner-resets-count"></span></button>
         <button type="button" role="tab" data-ws-owner-tab="banned" aria-selected="false" aria-pressed="false">Banned Profiles <span data-ws="owner-banned-count"></span></button>
         <button type="button" role="tab" data-ws-owner-tab="workshop" aria-selected="false" aria-pressed="false">Workshop Moderation <span data-ws="owner-pending-count"></span></button>
       </div>
@@ -423,6 +440,11 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
           <button type="button" class="softbtn" data-ws="owner-uid-clear" style="padding:3px 9px;font-size:11.5px">Show all profiles</button>
         </div>
         <div class="ws-owner-list" data-ws="owner-users-list"></div>
+      </section>
+
+      <section data-ws="owner-resets-view" class="ws-owner-view" hidden>
+        <div class="ws-note-bar">People who forgot their password ask for a reset from the PlazCode sign-in screen. If you approve, they can choose a new password only on the computer that asked, for 24 hours. "Known computer" means that computer has signed in to this account before; be careful with requests from a new computer.</div>
+        <div class="ws-owner-list" data-ws="owner-resets-list"></div>
       </section>
 
       <section data-ws="owner-banned-view" class="ws-owner-view" hidden>
@@ -465,6 +487,8 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
     let localRatings = {}, localSkills = [], reportTargetId = '', busy = false;
     let ownerStatus = {};
     let ownerTab = 'users';
+    let ownerResets = [];
+    let pendingResetDeny = '';
     let userFilter = 'all';
     let activeUserIdFilter = '';
     let ownerGrants = [];
@@ -866,6 +890,7 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
         btn.setAttribute('aria-selected', String(active));
       });
       find('owner-users-view').hidden = tab !== 'users';
+      find('owner-resets-view').hidden = tab !== 'resets';
       find('owner-banned-view').hidden = tab !== 'banned';
       find('owner-workshop-view').hidden = tab !== 'workshop';
     }
@@ -1624,6 +1649,142 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
       }
     }
 
+    function renderOwnerResets() {
+      const list = find('owner-resets-list');
+      list.replaceChildren();
+      const pending = ownerResets.filter(r => r.status === 'pending').length;
+      find('owner-resets-count').textContent = pending ? `(${pending})` : '';
+      if (!ownerResets.length) {
+        const empty = document.createElement('p');
+        empty.style.color = 'var(--ink-soft,#9aa8be)';
+        empty.textContent = 'No password reset requests in the last 30 days.';
+        list.appendChild(empty);
+        return;
+      }
+      const order = { pending: 0, approved: 1 };
+      const sorted = [...ownerResets].sort((a, b) => (order[a.status] ?? 2) - (order[b.status] ?? 2) || b.created_at - a.created_at);
+      for (const r of sorted) {
+        const row = document.createElement('div');
+        row.className = 'ws-owner-row';
+        row.setAttribute('data-ws-reset-row', r.id);
+        const head = document.createElement('div');
+        head.style.cssText = 'display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap';
+        const info = document.createElement('div');
+        info.style.cssText = 'display:flex;flex-direction:column;gap:4px;min-width:0';
+        const titleRow = document.createElement('div');
+        titleRow.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:wrap';
+        const name = document.createElement('strong');
+        name.textContent = r.username;
+        titleRow.appendChild(name);
+        const device = document.createElement('span');
+        device.className = 'ws-pill-tag' + (r.known_device ? ' ok' : ' bad');
+        device.textContent = r.known_device ? 'Known computer' : 'New computer';
+        device.title = r.known_device ? 'This computer has signed in to this account before.' : 'This computer has never signed in to this account. Check carefully that it is really them.';
+        titleRow.appendChild(device);
+        const statusTag = document.createElement('span');
+        statusTag.className = 'ws-pill-tag' + (r.status === 'approved' || r.status === 'completed' ? ' ok' : r.status === 'denied' ? ' bad' : '');
+        statusTag.textContent = ({ pending: 'Waiting for you', approved: 'Approved', denied: 'Denied', cancelled: 'Cancelled by them', completed: 'Password changed', expired: 'Ran out' })[r.status] || r.status;
+        titleRow.appendChild(statusTag);
+        if (r.is_owner) {
+          const ownerTag = document.createElement('span');
+          ownerTag.className = 'ws-pill-tag';
+          ownerTag.textContent = 'Owner account';
+          titleRow.appendChild(ownerTag);
+        }
+        const meta = document.createElement('small');
+        meta.style.color = 'var(--ink-soft,#9aa8be)';
+        const decided = r.decided_by && r.decided_at ? ` · ${r.status === 'denied' ? 'Denied' : 'Approved'} by ${r.decided_by} ${formatDateTime(r.decided_at)}` : '';
+        const until = r.status === 'approved' && r.expires_at ? ` · works until ${formatDateTime(r.expires_at)}` : '';
+        meta.textContent = `Asked ${formatDateTime(r.created_at)}${r.user_id ? ' · User ID: ' + r.user_id : ''}${decided}${until}${r.status === 'denied' && r.deny_reason ? ' · Reason: ' + r.deny_reason : ''}`;
+        info.append(titleRow, meta);
+        if (r.note) {
+          const note = document.createElement('div');
+          note.style.cssText = 'font-size:12.5px;padding:6px 9px;border-radius:8px;background:rgb(0 0 0/.2)';
+          note.textContent = `Their note: ${r.note}`;
+          info.appendChild(note);
+        }
+        const actions = document.createElement('div');
+        actions.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
+        if (r.status === 'pending') {
+          const approve = document.createElement('button');
+          approve.type = 'button';
+          approve.className = 'accentbtn';
+          approve.textContent = 'Approve';
+          approve.setAttribute('data-ws-reset-approve', r.id);
+          approve.disabled = Boolean(r.is_owner || r.banned);
+          if (r.is_owner) approve.title = 'Owner passwords cannot be reset from the Owner Panel.';
+          else if (r.banned) approve.title = 'Banned profiles cannot reset their password.';
+          approve.onclick = run(async () => {
+            await api('/api/owner/reset-requests/decide', { method: 'POST', body: JSON.stringify({ id: r.id, decision: 'approve' }) });
+            setOwnerStatusLine(`Approved ${r.username}'s password reset. They can choose a new password on their computer for 24 hours.`);
+            await loadOwnerResets();
+          });
+          actions.appendChild(approve);
+        }
+        if (r.status === 'pending' || r.status === 'approved') {
+          const deny = document.createElement('button');
+          deny.type = 'button';
+          deny.className = 'dangerbtn';
+          deny.textContent = r.status === 'approved' ? 'Take back approval' : 'Deny';
+          deny.setAttribute('data-ws-reset-deny', r.id);
+          deny.onclick = () => { pendingResetDeny = r.id; renderOwnerResets(); };
+          actions.appendChild(deny);
+        }
+        head.append(info, actions);
+        row.appendChild(head);
+        if (pendingResetDeny === r.id) {
+          const box = document.createElement('div');
+          box.className = 'ws-owner-confirm';
+          const msg = document.createElement('div');
+          msg.style.fontSize = '12.5px';
+          msg.textContent = `Deny ${r.username}'s password reset request? Their current password keeps working. They see the reason below.`;
+          const reason = document.createElement('input');
+          reason.type = 'text';
+          reason.maxLength = 200;
+          reason.placeholder = 'Optional reason (shown to them)';
+          reason.setAttribute('data-ws-reset-reason', r.id);
+          reason.style.cssText = 'padding:7px 10px;border-radius:8px;border:1px solid var(--pz-line,#2b3952);background:rgb(0 0 0/.24);color:var(--text,#f5f8ff)';
+          const btns = document.createElement('div');
+          btns.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
+          const cancel = document.createElement('button');
+          cancel.type = 'button';
+          cancel.className = 'softbtn';
+          cancel.textContent = 'Cancel';
+          cancel.onclick = () => { pendingResetDeny = ''; renderOwnerResets(); };
+          const confirm = document.createElement('button');
+          confirm.type = 'button';
+          confirm.className = 'dangerbtn';
+          confirm.textContent = 'Confirm Deny';
+          confirm.setAttribute('data-ws-reset-deny-confirm', r.id);
+          confirm.onclick = run(async () => {
+            await api('/api/owner/reset-requests/decide', { method: 'POST', body: JSON.stringify({ id: r.id, decision: 'deny', reason: reason.value.trim() }) });
+            pendingResetDeny = '';
+            setOwnerStatusLine(`Denied ${r.username}'s password reset request.`);
+            await loadOwnerResets();
+          });
+          btns.append(cancel, confirm);
+          box.append(msg, reason, btns);
+          row.appendChild(box);
+        }
+        list.appendChild(row);
+      }
+    }
+
+    async function loadOwnerResets() {
+      if (!ownerStatus.account_owner) {
+        ownerResets = [];
+        find('owner-resets-list').replaceChildren();
+        const msg = document.createElement('p');
+        msg.style.color = 'var(--ink-soft,#9aa8be)';
+        msg.textContent = 'Unlock with an Owner Account session or Account Owner Token to see password reset requests.';
+        find('owner-resets-list').appendChild(msg);
+        return;
+      }
+      const res = await api('/api/owner/reset-requests');
+      ownerResets = res?.requests || [];
+      renderOwnerResets();
+    }
+
     async function loadOwnerBanned() {
       if (!ownerStatus.account_owner) {
         ownerBannedUsers = [];
@@ -1665,13 +1826,14 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
       }
       find('owner-panel').hidden = false;
       selectOwnerTab(ownerTab);
-      await Promise.all([loadOwnerGrants(), loadOwnerUsers(), loadOwnerBanned(), loadOwnerWorkshop()]);
+      await Promise.all([loadOwnerGrants(), loadOwnerUsers(), loadOwnerResets(), loadOwnerBanned(), loadOwnerWorkshop()]);
+      if (ownerResets.some(r => r.status === 'pending') && ownerTab === 'users') { selectOwnerTab('resets'); }
     }
 
     find('open-owner').onclick = run(openOwnerPanel);
     find('owner-close').onclick = () => { find('owner-panel').hidden = true; };
     find('owner-refresh').onclick = run(async () => {
-      await Promise.all([loadOwnerGrants(), loadOwnerUsers(), loadOwnerBanned(), loadOwnerWorkshop()]);
+      await Promise.all([loadOwnerGrants(), loadOwnerUsers(), loadOwnerResets(), loadOwnerBanned(), loadOwnerWorkshop()]);
       setOwnerStatusLine('Owner panel refreshed.');
     });
     find('owner-grant-add').onclick = run(async () => {
@@ -1733,9 +1895,10 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
     host.querySelectorAll('[data-ws-owner-tab]').forEach(btn => {
       btn.onclick = run(async () => {
         const raw = btn.getAttribute('data-ws-owner-tab');
-        const tab = (raw === 'workshop' ? 'workshop' : raw === 'banned' ? 'banned' : 'users');
+        const tab = (raw === 'workshop' ? 'workshop' : raw === 'banned' ? 'banned' : raw === 'resets' ? 'resets' : 'users');
         selectOwnerTab(tab);
         if (tab === 'users') await loadOwnerUsers();
+        else if (tab === 'resets') await loadOwnerResets();
         else if (tab === 'banned') await loadOwnerBanned();
         else await loadOwnerWorkshop();
       });
