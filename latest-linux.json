@@ -1,0 +1,322 @@
+{
+  "version": "1.25.0",
+  "desktop_version": "1.25.0",
+  "url": "https://raw.githubusercontent.com/stoveez/PlazCode/main/PlazCode-Linux-1.25.0.tar.gz",
+  "sha256": "0ebb894e080482cb045230a229f7d328865e1e17869f21a190c9d0b55190808f",
+  "release_notes": [
+    {
+      "version": "1.25.0",
+      "title": "Rewritten in TypeScript, Direct Chat with your own API key, Studio Dock, new AI sites, Hyper look and 64 bug fixes",
+      "summary": "A big update: PlazCode is now written in TypeScript, with a new Direct Chat, Studio Dock, four new AI sites, a Hyper look, an experimental DeepSeek Anti-Ban Shield and 64 bug fixes.",
+      "added": [
+        "**Rewritten in TypeScript:** the whole extension (every AI site, the command reader and the PlazCode bar) is now written in strict TypeScript. It behaves the same, but mistakes are caught before they reach you and future fixes are safer and faster.",
+        "**Direct Chat:** a new in-app Chat page where you chat with your own API key, with a manager for your models and keys. It follows the original PlazCode Studio look.",
+        "**Direct Chat controls:** Stop works instantly. /compact shrinks a long chat. You can paste or drop images and videos. A notice appears when you switch modes. Typing \"yes\" approves a plan in Plan Mode.",
+        "**Direct Chat tools:** it can use Blender, Figma, Godot, Unity and Blockbench, and Roblox mode only works while Studio is connected. The AI is stopped from claiming things it did not do.",
+        "**Ask PlazCode:** can now answer with your own API model, including pictures, your tabs and your screen.",
+        "**Studio Dock:** a small floating window with a global hotkey that shows what the AI is doing live, what it is writing, and lets you approve a plan from the bar.",
+        "**PlazCode Desktop MCP server:** other AI apps can now connect to PlazCode's desktop tools.",
+        "**New AI sites:** Grok, Google AI Studio, Mistral (Work mode) and WorkBuddy. Vani AI support is removed, and Mistral's Code mode is gone.",
+        "**Skills:** a new three-pane Skills workbench, a wider editor, a simpler Skill Check for beginners, automatic skills, and drag-and-drop of folders into the chat.",
+        "**Workshop:** a new page for sharing skills, backed by an online registry, with ratings and stars. Built-in and already added skills no longer show an Install button.",
+        "**Accounts:** every user gets a user ID. The owner is tied to that ID instead of a username. Owners can grant access, ban users (a banned user is locked out) and see a banned tab. Names are filtered, and non-owners see less of other people's info.",
+        "**Faster and cheaper:** tool results are shortened automatically to save tokens, files can be read in bulk and in parallel, a task list tracks progress, and helpers have time limits so nothing hangs.",
+        "**Settings sync across browsers:** app and extension settings now follow you across several browsers. The Start button label and connection diagnostics are clearer.",
+        "**New look:** Ultra is now Hyper, with a white shimmering glow across the app. New pro theme presets, a Pixel Mode and a Signal Rain background. Selected buttons and text pick a readable colour on dark themes.",
+        "**Real logos:** the Connections page now shows the official logos of the desktop apps.",
+        "**DeepSeek Anti-Ban Shield (experimental):** a new protection that slows and spaces out PlazCode's messages to DeepSeek so it is less likely to flag automation. It has a risk meter, short pauses when things heat up, a five-minute lock at the highest level, and a redesigned panel. It is experimental: tell us if it pauses too much or too little.",
+        "**Smoother app:** desktop scrolling runs at 60 frames per second and pages open instantly."
+      ],
+      "improved": [],
+      "fixed": [
+        "**64 bugs fixed** across PlazCode in one big clean-up of the extension and the app.",
+        "Direct Chat tools no longer all fail with \"Task checkpoint not found\"; the AI no longer retries them inside its reply.",
+        "Freebuff: commands left as raw code blocks, a failed start and a false \"not run\" label are fixed, and all Freebuff links point to freebuff.com.",
+        "Kimi: a failed start when the Thinking header leaked into the reply is fixed.",
+        "Google AI Studio: a failed start, leaked headers and footers in replies, and an accidental Rerun click are fixed.",
+        "Grok: a 30-second wait before PlazCode recognised replies is gone.",
+        "WorkBuddy: the Send button now works.",
+        "Mistral: the mode is detected correctly.",
+        "Failed commands and tool errors are now all counted in your session stats.",
+        "The app and extension no longer drift out of sync, and the glow pulse no longer runs forever.",
+        "Light theme: text and button contrast fixed across the bar, popup, Update Log, Settings, Home, Tools, Memory, Skills, Docs and Terminal.",
+        "Workshop and Skills screens: badges, stars, buttons, file pickers, the Owner Panel and the Add Model popup were tidied and aligned."
+      ],
+      "notes": [
+        "Automated tests passed on Windows, Mac and Linux. Many of the new features were tested on practice pages and test setups, and have not been tried by hand on every live AI site. Please report anything odd.",
+        "The DeepSeek Anti-Ban Shield is experimental.",
+        "Update the PlazCode app and the extension together (the app's updater does this).",
+        "Windows is unsigned and Mac is not notarized, as before; your computer may ask you to confirm opening it."
+      ],
+      "github": {
+        "long_release_notes": true,
+        "summary": "***A big update: PlazCode is now fully written in TypeScript, with a new Direct Chat, Studio Dock, four new AI sites, a Hyper look, an experimental DeepSeek Anti-Ban Shield and 64 bug fixes.***",
+        "sections": [
+          {
+            "title": "✨ What's new",
+            "items": [
+              "**Rewritten in TypeScript:** the whole extension (every AI site, the command reader and the PlazCode bar) is now written in strict TypeScript. It behaves the same, but mistakes are caught before they reach you and future fixes are safer and faster.",
+              "**Direct Chat:** a new in-app Chat page where you chat with your own API key, with a manager for your models and keys. It follows the original PlazCode Studio look.",
+              "**Direct Chat controls:** Stop works instantly. /compact shrinks a long chat. You can paste or drop images and videos. A notice appears when you switch modes. Typing \"yes\" approves a plan in Plan Mode.",
+              "**Direct Chat tools:** it can use Blender, Figma, Godot, Unity and Blockbench, and Roblox mode only works while Studio is connected. The AI is stopped from claiming things it did not do.",
+              "**Ask PlazCode:** can now answer with your own API model, including pictures, your tabs and your screen.",
+              "**Studio Dock:** a small floating window with a global hotkey that shows what the AI is doing live, what it is writing, and lets you approve a plan from the bar.",
+              "**PlazCode Desktop MCP server:** other AI apps can now connect to PlazCode's desktop tools.",
+              "**New AI sites:** Grok, Google AI Studio, Mistral (Work mode) and WorkBuddy. Vani AI support is removed, and Mistral's Code mode is gone.",
+              "**Skills:** a new three-pane Skills workbench, a wider editor, a simpler Skill Check for beginners, automatic skills, and drag-and-drop of folders into the chat.",
+              "**Workshop:** a new page for sharing skills, backed by an online registry, with ratings and stars. Built-in and already added skills no longer show an Install button.",
+              "**Accounts:** every user gets a user ID. The owner is tied to that ID instead of a username. Owners can grant access, ban users (a banned user is locked out) and see a banned tab. Names are filtered, and non-owners see less of other people's info.",
+              "**Faster and cheaper:** tool results are shortened automatically to save tokens, files can be read in bulk and in parallel, a task list tracks progress, and helpers have time limits so nothing hangs.",
+              "**Settings sync across browsers:** app and extension settings now follow you across several browsers. The Start button label and connection diagnostics are clearer.",
+              "**New look:** Ultra is now Hyper, with a white shimmering glow across the app. New pro theme presets, a Pixel Mode and a Signal Rain background. Selected buttons and text pick a readable colour on dark themes.",
+              "**Real logos:** the Connections page now shows the official logos of the desktop apps.",
+              "**DeepSeek Anti-Ban Shield (experimental):** a new protection that slows and spaces out PlazCode's messages to DeepSeek so it is less likely to flag automation. It has a risk meter, short pauses when things heat up, a five-minute lock at the highest level, and a redesigned panel. It is experimental: tell us if it pauses too much or too little.",
+              "**Smoother app:** desktop scrolling runs at 60 frames per second and pages open instantly."
+            ]
+          },
+          {
+            "title": "🛠️ What's fixed",
+            "items": [
+              "**64 bugs fixed** across PlazCode in one big clean-up of the extension and the app.",
+              "Direct Chat tools no longer all fail with \"Task checkpoint not found\"; the AI no longer retries them inside its reply.",
+              "Freebuff: commands left as raw code blocks, a failed start and a false \"not run\" label are fixed, and all Freebuff links point to freebuff.com.",
+              "Kimi: a failed start when the Thinking header leaked into the reply is fixed.",
+              "Google AI Studio: a failed start, leaked headers and footers in replies, and an accidental Rerun click are fixed.",
+              "Grok: a 30-second wait before PlazCode recognised replies is gone.",
+              "WorkBuddy: the Send button now works.",
+              "Mistral: the mode is detected correctly.",
+              "Failed commands and tool errors are now all counted in your session stats.",
+              "The app and extension no longer drift out of sync, and the glow pulse no longer runs forever.",
+              "Light theme: text and button contrast fixed across the bar, popup, Update Log, Settings, Home, Tools, Memory, Skills, Docs and Terminal.",
+              "Workshop and Skills screens: badges, stars, buttons, file pickers, the Owner Panel and the Add Model popup were tidied and aligned."
+            ]
+          },
+          {
+            "title": "🧪 What was checked",
+            "items": [
+              "Automated tests passed on Windows, Mac and Linux. Many of the new features were tested on practice pages and test setups, and have not been tried by hand on every live AI site. Please report anything odd.",
+              "The DeepSeek Anti-Ban Shield is experimental.",
+              "Update the PlazCode app and the extension together (the app's updater does this).",
+              "Windows is unsigned and Mac is not notarized, as before; your computer may ask you to confirm opening it."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "version": "1.24.31",
+      "title": "Startup, sign-in and ChatGPT fixes",
+      "summary": "Fixes for ChatGPT, DeepSeek, startup and sign-in problems found since 1.24.30, plus a guest mode.",
+      "added": [
+        "Guest mode: if a profile can't be created, \"Use PlazCode as a guest\" keeps your settings, skills and memory on this computer, separate from online profiles.",
+        "Safer file work: the AI can use paths inside your project and preview files read-only.",
+        "Memory notes are loaded only when they are relevant, and AI results use one standard shape.",
+        "Command batches use one call shape, and the AI is told which capabilities are granted."
+      ],
+      "improved": [
+        "Windows startup errors now name the folder and the missing file, and the Mac check matches the real app layout.",
+        "Slow Blender scenes get more time, and long single-line edits are handled in safe pieces."
+      ],
+      "fixed": [
+        "ChatGPT: startup no longer hangs on \"Starting Up\" or \"Send paused\", including in Work mode.",
+        "ChatGPT: typing freezes, false \"sent\" confirmations and lost tool results.",
+        "Leftover startup text no longer stays in the message box.",
+        "The screenshot pop-up no longer shows a black box.",
+        "DeepSeek: false startup warnings, stuck sends and broken line breaks.",
+        "Sign-up and log-in recover from busy or offline servers; saved logins stay usable.",
+        "Windows: false \"program files changed\" startup error, and Windows paths inside the project.",
+        "Blender: first-time setup on Windows.",
+        "Ox Alpha: Copy is no longer counted as a message sent.",
+        "The AI keeps working on your project after short follow-ups."
+      ],
+      "notes": [
+        "Update the PlazCode app and the extension together (the app's updater does this).",
+        "Windows is unsigned and Mac is not notarized, as before; your computer may ask you to confirm opening it."
+      ],
+      "github": {
+        "summary": "***Fixes for ChatGPT, DeepSeek, startup and sign-in problems found since 1.24.30.***",
+        "sections": [
+          {
+            "title": "✨ What's new",
+            "items": [
+              "Guest mode: if a profile can't be created, \"Use PlazCode as a guest\" keeps your settings, skills and memory on this computer.",
+              "Safer file work: the AI can use paths inside your project and preview files read-only.",
+              "Memory is loaded only when it's relevant."
+            ]
+          },
+          {
+            "title": "🛠️ What's fixed",
+            "items": [
+              "ChatGPT: startup no longer hangs on \"Starting Up\" or \"Send paused\", including in Work mode.",
+              "ChatGPT: typing freezes, false \"sent\" confirmations and lost tool results are fixed.",
+              "Leftover startup text no longer stays in the message box.",
+              "Screenshot pop-up no longer shows a black box.",
+              "DeepSeek: false startup warnings, stuck sends and broken line breaks.",
+              "Sign-up and log-in recover from busy or offline servers; saved logins stay.",
+              "Windows: false \"program files changed\" startup error. Windows paths work in the project.",
+              "Blender: first-time setup on Windows and slow scenes.",
+              "Ox Alpha: Copy no longer counts as a message sent.",
+              "The AI keeps working on your project after short follow-ups."
+            ]
+          },
+          {
+            "title": "🧪 What was checked",
+            "items": [
+              "Automated tests on Windows, Mac and Linux, and on practice pages. ChatGPT Work mode was tried live; other AI sites and Studio were not.",
+              "The Windows app is unsigned and the Mac app is not notarized, as before. Your computer may ask you to confirm opening it."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "version": "1.24.26",
+      "title": "Remembered approvals and protected program files",
+      "summary": "Approve all remembers your choice across tasks, chats and AI sites. Program files and future updates are checked for changes automatically.",
+      "added": [],
+      "improved": [
+        "Program files are protected with signed checks and less readable browser code, without a new login, setup step or internet requirement."
+      ],
+      "fixed": [
+        "Approve all remembers that tool type until you remove it under Safety > Always approved.",
+        "Chat-mode saves handle browser storage failures cleanly."
+      ],
+      "notes": [
+        "Your own skills, notes and settings stay editable. Reload the extension and refresh AI tabs after the complete update.",
+        "The Windows app is unsigned and the Mac app is not notarized."
+      ],
+      "github": {
+        "summary": "***Remember approvals across chats, with automatic checks for program changes.***",
+        "added": [],
+        "improved": [
+          "Program files and updates now carry signed checks. Changed program files are blocked; your skills, notes and settings stay editable.",
+          "Browser program code is protected. No new login, setup steps or internet requirement."
+        ],
+        "fixed": [
+          "Approve all remembers that tool type across tasks, chats and AI sites. Remove it in Safety to be asked again.",
+          "Chat-mode saves now handle browser storage failures cleanly."
+        ],
+        "notes": [
+          "Windows, Mac and Linux checks, protected Chromium/Firefox, approvals, changed-file rejection, updates and Mac startup/relaunch.",
+          "Tested on practice pages. Real AI accounts and Studio projects were not tested live.",
+          "Windows is unsigned and Mac is not notarized; opening prompts may still appear."
+        ],
+        "sections": [
+          {
+            "title": "✨ What's new",
+            "items": [
+              "Program files and updates now carry signed checks. Changed program files are blocked; your skills, notes and settings stay editable.",
+              "Browser program code is protected. No new login, setup steps or internet requirement."
+            ]
+          },
+          {
+            "title": "🛠️ What's fixed",
+            "items": [
+              "Approve all remembers that tool type across tasks, chats and AI sites. Remove it in Safety to be asked again.",
+              "Chat-mode saves now handle browser storage failures cleanly."
+            ]
+          },
+          {
+            "title": "🧪 What was checked",
+            "items": [
+              "Windows, Mac and Linux checks, protected Chromium/Firefox, approvals, changed-file rejection, updates and Mac startup/relaunch.",
+              "Tested on practice pages. Real AI accounts and Studio projects were not tested live.",
+              "Windows is unsigned and Mac is not notarized; opening prompts may still appear."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "version": "1.24.25",
+      "title": "Screenshots, approvals and update warnings",
+      "summary": "Improves screenshot display, remembers task approvals in Plan Mode, and makes mismatched app and extension versions clear.",
+      "added": [],
+      "improved": [
+        "The desktop Updates page shows active browser extension versions. Known outdated versions stay red when a later check fails."
+      ],
+      "fixed": [
+        "Screenshot previews render from image bytes instead of image URLs that AI sites can block. Unreadable image data shows an error.",
+        "Approve all for this task now applies to the same command in Plan Mode.",
+        "Creation previews explain missing app support, oversized requests and invalid responses instead of showing a JSON parsing error."
+      ],
+      "notes": [
+        "Replacing only the EXE does not update an extension loaded from another folder. Use the full update and load the updated extension folder.",
+        "Real Studio captures and the reported creation-preview failure were not reproduced on the affected computer.",
+        "The Windows app is unsigned and the Mac app is not notarized."
+      ],
+      "github": {
+        "summary": "***Screenshots, approvals and updates:*** clearer results and fewer repeated prompts.",
+        "sections": [
+          {
+            "title": "✨ What's new",
+            "items": [
+              "The Updates page shows active browser extension versions and warns when the app and extension do not match."
+            ]
+          },
+          {
+            "title": "🛠️ What's fixed",
+            "items": [
+              "Screenshot previews can display even when an AI site blocks image URLs; unreadable captures show an error.",
+              "Approve all for this task now skips repeats of that command in Plan Mode.",
+              "Known outdated versions stay red when a later update check fails.",
+              "Creation previews explain missing app support, large requests and invalid replies instead of a JSON parsing error."
+            ]
+          },
+          {
+            "title": "🧪 What was checked",
+            "items": [
+              "Full Windows, Mac and Linux tests, including the packaged Mac app; screenshot pixels checked in Chromium and Firefox. Small creation drafts checked through the real desktop endpoint.",
+              "The affected computer and real Studio captures were not tested live. Updating only the EXE cannot update a separate extension folder.",
+              "The Windows app is unsigned and the Mac app is not notarized, as before."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "version": "1.24.24",
+      "title": "Fewer limit errors and lower usage",
+      "summary": "Fixes the \"message exceeds your input limit\" error that stopped Claude in the middle of normal work, and makes PlazCode use noticeably less of your AI plan.",
+      "added": [],
+      "improved": [
+        "PlazCode uses less of your AI plan: the AI no longer has to look up each command before using it, Ultra mode no longer re-sends its whole skill pack with every request, and the extra reference PlazCode adds to a request is smaller.",
+        "When the AI saves a note to your vault, PlazCode no longer sends the whole vault summary straight back to it."
+      ],
+      "fixed": [
+        "Claude (and other sites) stopped with \"This message exceeds your 12000 character input limit\" even after a normal prompt. The extra notes PlazCode adds now always fit your limit: they are shortened, or wait for the next message. Command results themselves are never cut."
+      ],
+      "notes": [
+        "Your Input characters setting still works the same for everything you type.",
+        "The Windows app is unsigned and the Mac app is not notarized, as before. Your computer may ask you to confirm opening it."
+      ],
+      "github": {
+        "summary": "***Fewer limit errors, lower usage:*** fixes the input-limit error that stopped Claude mid-work, and PlazCode now uses less of your AI plan.",
+        "sections": [
+          {
+            "title": "🛠️ What's fixed",
+            "items": [
+              "Claude stopped with \"This message exceeds your 12000 character input limit\" even after a normal prompt. PlazCode's own extra notes now always fit your limit.",
+              "The AI no longer looks up each command before using it, which used extra messages.",
+              "Ultra mode no longer re-sends its whole skill pack with every request.",
+              "The extra reference added to each request is smaller, and vault saves are not echoed back to the AI."
+            ]
+          },
+          {
+            "title": "🧪 What was checked",
+            "items": [
+              "Full tests passed on Windows, Mac and Linux, including the Mac app.",
+              "The exact limit error from the report was recreated in a test and now fits the limit.",
+              "Command results are never cut; only PlazCode's own extra notes are shortened or wait.",
+              "The Windows app is unsigned and the Mac app is not notarized, as before. Your computer may ask you to confirm opening it."
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "security": {
+    "payload": "{\"schema\":1,\"kind\":\"update\",\"channel\":\"release\",\"version\":\"1.25.0\",\"platform\":\"linux\",\"sha256\":\"0ebb894e080482cb045230a229f7d328865e1e17869f21a190c9d0b55190808f\"}",
+    "signature": "adbfea8aba4d4e22ec57d34dbaafba5452e7c6fffe9dfcfd53b1f1941a246df20a6049b52c940592bb46383db1a83f27155519005199f3d927c40d726061e706"
+  }
+}

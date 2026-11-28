@@ -1,0 +1,35 @@
+[
+  {
+    "validated_sha": "1bb3a2d39f1db550f9bd309659513f8de611d218",
+    "validation_run_id": "46182438240",
+    "native_package_sha256": "726031acc0652f19953c0ae1c1eb5f4b62c6f40198bfc9b7187ce6fd8e9dce1e",
+    "native_binary_sha256": "2efc39390c9611923f5572f251bb38addbf15a612ea0cd75dc50ae9626193ceb",
+    "mode": "foreground",
+    "version": "1.25.0",
+    "alive_seconds": 210,
+    "desktop_ready": true,
+    "window_visible": true
+  },
+  {
+    "validated_sha": "1bb3a2d39f1db550f9bd309659513f8de611d218",
+    "validation_run_id": "46182438240",
+    "native_package_sha256": "726031acc0652f19953c0ae1c1eb5f4b62c6f40198bfc9b7187ce6fd8e9dce1e",
+    "native_binary_sha256": "2efc39390c9611923f5572f251bb38addbf15a612ea0cd75dc50ae9626193ceb",
+    "mode": "background",
+    "version": "1.25.0",
+    "alive_seconds": 15,
+    "desktop_ready": true,
+    "window_visible": false
+  },
+  {
+    "validated_sha": "1bb3a2d39f1db550f9bd309659513f8de611d218",
+    "validation_run_id": "46182438240",
+    "native_package_sha256": "726031acc0652f19953c0ae1c1eb5f4b62c6f40198bfc9b7187ce6fd8e9dce1e",
+    "native_binary_sha256": "2efc39390c9611923f5572f251bb38addbf15a612ea0cd75dc50ae9626193ceb",
+    "mode": "restore",
+    "version": "1.25.0",
+    "alive_seconds": 15,
+    "desktop_ready": true,
+    "window_visible": true
+  }
+]
