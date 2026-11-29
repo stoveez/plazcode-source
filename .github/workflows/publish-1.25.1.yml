@@ -135,7 +135,7 @@ jobs:
           git config user.email ''
           python3 development/1.25.1/record-release.py prepared
           git add docs/NOW.md docs/vault/open-work.md latest.json latest-macos.json latest-linux.json install-linux.sh release-notes.json release-metadata.json release-description-1.25.1.txt release-validation-1.25.1
-          git commit -m 'Release PlazCode 1.25.1: the taskbar stays usable while the AI controls the screen, and Roblox Studio through TuxBlox on Linux'
+          git commit -m 'Release PlazCode 1.25.1: password reset requests and sign-in fixes'
           git push origin HEAD:refs/heads/release-record-1.25.1-final
       - name: Publish downloads and update feeds to the public repo (no source)
         env:
