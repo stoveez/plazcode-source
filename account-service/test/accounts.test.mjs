@@ -4,13 +4,13 @@ import fs from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
 import worker from '../worker/index.js';
-import {document,verifier,same,HASH_QUEUE_LIMIT,hashQueueLength,temporaryPassword} from '../lib/protocol.js';
+import {document,verifier,hashPassword,same,HASH_QUEUE_LIMIT,hashQueueLength,temporaryPassword} from '../lib/protocol.js';
 const sql=fs.readdirSync('drizzle').filter(name=>name.endsWith('.sql')).sort().map(name=>fs.readFileSync('drizzle/'+name,'utf8')).join('\n');
 function database(){const sqlite=new DatabaseSync(':memory:');sqlite.exec(sql.replaceAll('--> statement-breakpoint',''));return {sqlite,prepare(query){let args=[];return {bind(...values){args=values;return this;},async first(){return sqlite.prepare(query).get(...args)||null;},async run(){return {success:true,meta:sqlite.prepare(query).run(...args)};},async all(){return {results:sqlite.prepare(query).all(...args)};},_query:query,_args:()=>args};},async batch(statements){sqlite.exec('BEGIN');try{const results=[];for(const stmt of statements)results.push(await stmt.run());sqlite.exec('COMMIT');return results;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};}
 const ticket='0'.repeat(48);let nonce=0;while(!createHash('sha256').update(ticket+':'+nonce).digest('hex').startsWith('00000'))nonce++;
 const fixtureProof=db=>{db.sqlite.prepare('INSERT OR REPLACE INTO challenges (id,expires_at) VALUES (?,?)').run(ticket,Date.now()+120000);return {id:ticket,nonce};};
 async function call(db,path,method='GET',body,token,extra={},envExtra={}){const r=await worker.fetch(new Request('https://accounts.example'+path,{method,headers:{'Content-Type':'application/json','cf-connecting-ip':'192.0.2.1',...(token?{Authorization:'Bearer '+token}:{}),...extra},...(body===undefined?{}:{body:JSON.stringify(body)})}),{DB:db,...envExtra});return {status:r.status,data:await r.json(),headers:r.headers};}
-test('signup, durable password hashing, remembered sessions, isolation, conflict protection and revoke',async()=>{const db=database();const one=await call(db,'/v1/register','POST',{username:'BuilderOne',password:'test-only-password-01',proof:fixtureProof(db)});assert.equal(one.status,201);assert.match(one.data.token,/^[a-f0-9]{64}$/);const stored=db.sqlite.prepare('SELECT * FROM accounts').get();assert.notEqual(stored.verifier,'test-only-password-01');assert.equal(stored.verifier.length,64);assert(!JSON.stringify(db.sqlite.prepare('SELECT * FROM sessions').all()).includes(one.data.token));
+test('signup, durable password hashing, remembered sessions, isolation, conflict protection and revoke',async()=>{const db=database();const one=await call(db,'/v1/register','POST',{username:'BuilderOne',password:'test-only-password-01',proof:fixtureProof(db)});assert.equal(one.status,201);assert.match(one.data.token,/^[a-f0-9]{64}$/);const stored=db.sqlite.prepare('SELECT * FROM accounts').get();assert.notEqual(stored.verifier,'test-only-password-01');assert.match(stored.verifier,/^p2\$[0-9a-f]{64}$/);assert(!JSON.stringify(db.sqlite.prepare('SELECT * FROM sessions').all()).includes(one.data.token));
 const two=await call(db,'/v1/register','POST',{username:'BuilderTwo',password:'test-only-password-02',proof:fixtureProof(db)});assert.equal(two.status,201);assert.notEqual(one.data.profile.id,two.data.profile.id);
 assert.equal((await call(db,'/v1/session','GET',undefined,one.data.token)).data.profile.username,'BuilderOne');assert.equal((await call(db,'/v1/sync')).status,401);
 const uploaded=await call(db,'/v1/sync','PUT',{revision:0,document:{settings:{rsAppearance:{theme:'rose',glow:'strong',gradients:'on'}},skills:{sample:{id:'sample',name:'Private skill'}}}},one.data.token);assert.equal(uploaded.status,200);assert.equal(uploaded.data.revision,1);assert.deepEqual((await call(db,'/v1/sync','GET',undefined,two.data.token)).data.document,{settings:{},skills:{}});
@@ -392,4 +392,22 @@ test('legacy migration: same profile ID and User ID, same password, synced data 
   globalThis.fetch=async()=>{throw new Error('offline');};
   const down=await call(db,'/v1/migrate-legacy','POST',{username:'Another',password:'test-only-old-password',legacy_token:'f'.repeat(64),proof:fixtureProof(db)},undefined,{},env);assert.equal(down.status,503);
  }finally{globalThis.fetch=realFetch;db.sqlite.close();}
+});
+
+test('light native password hash for new accounts; older scrypt accounts still sign in and are upgraded',async()=>{
+ const db=database();
+ const made=await call(db,'/v1/register','POST',{username:'FreshOne',password:'test-only-fresh-pass',proof:fixtureProof(db)});assert.equal(made.status,201);
+ const row=db.sqlite.prepare('SELECT salt,verifier FROM accounts WHERE username_key=?').get('freshone');
+ assert.match(row.verifier,/^p2\$[0-9a-f]{64}$/);assert.equal(row.verifier,await hashPassword('test-only-fresh-pass',row.salt));
+ // An account stored with the older scrypt hash (as made before this change).
+ const salt='ab'.repeat(32),oldHash=await verifier('test-only-legacy-pass',salt);
+ db.sqlite.prepare('INSERT INTO accounts (id,username,username_key,salt,verifier,created_at,last_seen_at,user_id) VALUES (?,?,?,?,?,?,?,?)').run('4c9a4c1e-7f2d-4a53-9c1d-5e6f7a8b9c11','Veteran','veteran',salt,oldHash,Date.now(),Date.now(),'PC-VTRN-2345');
+ assert.equal((await call(db,'/v1/login','POST',{username:'Veteran',password:'test-only-wrong-pass',proof:fixtureProof(db)})).status,401);
+ assert.equal(db.sqlite.prepare('SELECT verifier FROM accounts WHERE username_key=?').get('veteran').verifier,oldHash,'a wrong password changes nothing');
+ assert.equal((await call(db,'/v1/login','POST',{username:'Veteran',password:'test-only-legacy-pass',proof:fixtureProof(db)})).status,200);
+ const upgraded=db.sqlite.prepare('SELECT verifier FROM accounts WHERE username_key=?').get('veteran').verifier;
+ assert.match(upgraded,/^p2\$/);
+ assert.equal((await call(db,'/v1/login','POST',{username:'Veteran',password:'test-only-legacy-pass',proof:fixtureProof(db)})).status,200,'still signs in after the upgrade');
+ assert.equal((await call(db,'/v1/login','POST',{username:'NoSuchName',password:'test-only-legacy-pass',proof:fixtureProof(db)})).status,401);
+ db.sqlite.close();
 });

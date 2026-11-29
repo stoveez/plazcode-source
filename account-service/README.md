@@ -14,3 +14,6 @@ Profile pictures sync privately through rsProfilePicture: only bounded JPEG/PNG/
 
 ## Moving profiles from the old account service (1.25.2)
 Accounts made before 2026-11-24 live on the old host (`LEGACY_ACCOUNTS_URL`, default the chatgpt.site address). `POST /v1/migrate-legacy` takes `{username, password, legacy_token, proof}`. The app signs in to the old host first and sends that old session token. This service asks the old host (`GET /v1/session`, then `/v1/sync`) who the token belongs to and trusts only that answer. It creates the account with the same profile ID and User ID, the typed password, and the synced settings and skills the new service accepts. A name already taken by a different, newer profile answers 409. A profile that was already moved is signed in normally after the password check. Bans on the old host stop the move. Owner grants stored on the old host are not copied (the primary owner is kept by User ID).
+
+## Password hashes (2026-11-29)
+New hashes are PBKDF2-SHA256 from the Workers runtime (`crypto.subtle`, 100,000 rounds, stored as `p2$<hex>`). Hashes without the `p2$` prefix are the older JavaScript scrypt ones (N=32768, r=8, p=3); they are still accepted and replaced at the next good sign-in. Scrypt cost about half a second of CPU and 32 MB per sign-in and overloaded the Worker when many people signed in together.

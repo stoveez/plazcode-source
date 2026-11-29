@@ -96,6 +96,27 @@ export async function verifier(secret,salt){
  try{await previous;return hex(await scryptAsync(bytes(secret),bytes(salt),{N:32768,r:8,p:3,dkLen:32,maxmem:48*1024*1024,asyncTick:8}));}
  finally{hashWaiting--;release();}
 }
+// 1.25.2 (2026-11-29): new password hashes use the Workers runtime's own PBKDF2-SHA256
+// (native code, a few KB of memory) instead of the JavaScript scrypt above (about a second of
+// CPU and 32 MB each). When hundreds of old profiles signed in at once, the scrypt work pushed
+// the Worker over Cloudflare's CPU/memory limits and people got a bare "HTTP 503" page.
+// Stored as "p2$<hex>"; hashes without the prefix are the older scrypt ones, still accepted and
+// replaced by the new kind at the next good sign-in. 100,000 is the most PBKDF2 rounds Workers allow.
+export const PBKDF2_ROUNDS=100000;
+export async function hashPassword(secret,salt){
+ const key=await crypto.subtle.importKey('raw',bytes(secret),'PBKDF2',false,['deriveBits']);
+ const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:bytes(salt),iterations:PBKDF2_ROUNDS},key,256);
+ return 'p2$'+hex(new Uint8Array(bits));
+}
+export function isLegacyHash(stored){return typeof stored==='string'&&!stored.startsWith('p2$');}
+// Checks a password against a stored hash of either kind. No stored hash (unknown name) still
+// costs one PBKDF2 run, so a missing name answers about as fast as a wrong password.
+export async function checkPassword(secret,salt,stored){
+ const useSalt=typeof salt==='string'&&salt?salt:'0'.repeat(64);
+ if(typeof stored==='string'&&isLegacyHash(stored))return same(await verifier(secret,useSalt),stored);
+ const hash=await hashPassword(secret,useSalt);
+ return same(hash,typeof stored==='string'?stored:'p2$'+'f'.repeat(64));
+}
 // Owner-issued temporary password: three groups of four from the unambiguous
 // User ID alphabet (60 bits), e.g. K7QM-2HXP-9RTA. Long enough for password().
 export const TEMP_PASSWORD_MS=24*60*60*1000;

@@ -1,4 +1,4 @@
-import {ApiError,SESSION_MS,BODY_LIMIT,TEMP_PASSWORD_MS,RESET_PENDING_MS,RESET_APPROVED_MS,resetNote,normalizeUserId,generateUserId,temporaryPassword,randomHex,sha,strict,username,validateRegistrationUsername,password,same,verifier,boundedJson,document as cleanDocument} from '../lib/protocol.js';
+import {ApiError,SESSION_MS,BODY_LIMIT,TEMP_PASSWORD_MS,RESET_PENDING_MS,RESET_APPROVED_MS,resetNote,normalizeUserId,generateUserId,temporaryPassword,randomHex,sha,strict,username,validateRegistrationUsername,password,same,verifier,hashPassword,checkPassword,isLegacyHash,boundedJson,document as cleanDocument} from '../lib/protocol.js';
 const PROOF_BITS=20;
 const ONLINE_WINDOW_MS=150000;
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"};
@@ -158,8 +158,9 @@ async function checkedLogin(db,request,body,now){
  const dev=deviceHeader(request);
  const devBan=await checkDeviceBan(db,dev);
  const account=await first(db,'SELECT id,username,username_key,salt,verifier,user_id,last_device_hash,banned_at,terminated_at,ban_reason,temp_password_expires_at FROM accounts WHERE username_key=?',name.key);
- const hash=await verifier(body.password,account?.salt||'0000000000000000000000000000000000000000000000000000000000000000');
- if(!same(hash,account?.verifier||'f'.repeat(64)))throw new ApiError(401,'Incorrect username or password.');
+ if(!await checkPassword(body.password,account?.salt,account?.verifier))throw new ApiError(401,'Incorrect username or password.');
+ // Replace an older scrypt hash with the light kind now that the password is known to be right.
+ if(isLegacyHash(account.verifier)){try{const fresh=await hashPassword(body.password,account.salt);await run(db,'UPDATE accounts SET verifier=? WHERE id=? AND verifier=?',fresh,account.id,account.verifier);account.verifier=fresh;}catch{}}
  if(account.terminated_at){await recordDeviceBan(db,dev,account,true,now);throw bannedError(account.ban_reason,true);}
  if(account.banned_at){await recordDeviceBan(db,dev,account,false,now);throw bannedError(account.ban_reason,false);}
  if(devBan)throw bannedError(devBan.reason,Boolean(devBan.permanent));
@@ -250,7 +251,7 @@ export default {async fetch(request,env){
      }
     }
     await clientBudget(request,db,'registration',now,4);
-    const salt=randomHex(32),hash=await verifier(body.password,salt),id=crypto.randomUUID();
+    const salt=randomHex(32),hash=await hashPassword(body.password,salt),id=crypto.randomUUID();
     const userId=existingUid||await generateUniqueUserId(db);
     try{await run(db,'INSERT INTO accounts (id,username,username_key,salt,verifier,created_at,last_seen_at,last_device_hash,user_id) VALUES (?,?,?,?,?,?,?,?,?)',id,name.display,name.key,salt,hash,now,now,dev,userId);}catch(error){if(/unique/i.test(String(error.message)))throw new ApiError(409,'That username is already taken.');throw error;}
     if(dev)await linkDeviceUser(db,dev,userId,now);
@@ -267,7 +268,7 @@ export default {async fetch(request,env){
    const account=await checkedLogin(db,request,body,now);
    if(!account.temp_password_expires_at)throw new ApiError(400,'This account does not have a temporary password. Log in normally.');
    if(account.temp_password_expires_at<=now)throw temporaryPasswordExpired();
-   const salt=randomHex(32),hash=await verifier(body.new_password,salt);
+   const salt=randomHex(32),hash=await hashPassword(body.new_password,salt);
    await db.batch([db.prepare('UPDATE accounts SET salt=?,verifier=?,temp_password_expires_at=NULL WHERE id=? AND temp_password_expires_at IS NOT NULL').bind(salt,hash,account.id),db.prepare('DELETE FROM sessions WHERE account_id=?').bind(account.id)]);
    return json(await issue(db,account,now,env));
   }
@@ -289,7 +290,7 @@ export default {async fetch(request,env){
    if(taken){
     if(taken.id!==old.id)throw new ApiError(409,'That username was already taken on the new account service by a newer profile, so this old profile could not be moved. Ask an owner for help.');
     // Already moved (for example by a second computer a moment ago): this is a normal sign-in.
-    if(!same(await verifier(body.password,taken.salt),taken.verifier))throw new ApiError(401,'Incorrect username or password.');
+    if(!await checkPassword(body.password,taken.salt,taken.verifier))throw new ApiError(401,'Incorrect username or password.');
     if(taken.terminated_at)throw bannedError(taken.ban_reason,true);
     if(taken.banned_at)throw bannedError(taken.ban_reason,false);
     return json(await issue(db,taken,now,env));
@@ -299,7 +300,7 @@ export default {async fetch(request,env){
    if(!userId)userId=await generateUniqueUserId(db);
    const uidBan=await findUserIdBan(db,userId);
    if(uidBan){await recordDeviceBan(db,dev,{id:uidBan.id,username:uidBan.username,ban_reason:uidBan.reason},uidBan.permanent,now);throw bannedError(uidBan.reason,uidBan.permanent);}
-   const salt=randomHex(32),hash=await verifier(body.password,salt);
+   const salt=randomHex(32),hash=await hashPassword(body.password,salt);
    try{await run(db,'INSERT INTO accounts (id,username,username_key,salt,verifier,created_at,last_seen_at,last_device_hash,user_id) VALUES (?,?,?,?,?,?,?,?,?)',old.id,old.username,name.key,salt,hash,now,now,dev,userId);}catch(error){if(/unique/i.test(String(error.message)))throw new ApiError(409,'That username is already taken.');throw error;}
    if(dev)await linkDeviceUser(db,dev,userId,now);
    // Bring the synced settings and skills along. Failing to read them never blocks the sign-in.
@@ -359,7 +360,7 @@ export default {async fetch(request,env){
    const devBan=await checkDeviceBan(db,dev);if(devBan)throw bannedError(devBan.reason,Boolean(devBan.permanent));
    const uid=await ensureAccountUserId(db,account,dev,now);
    const uidBan=await findUserIdBan(db,uid);if(uidBan)throw bannedError(uidBan.reason,uidBan.permanent);
-   const salt=randomHex(32),hash=await verifier(body.new_password,salt);
+   const salt=randomHex(32),hash=await hashPassword(body.new_password,salt);
    await db.batch([
     db.prepare('UPDATE accounts SET salt=?,verifier=?,temp_password_expires_at=NULL,last_device_hash=? WHERE id=?').bind(salt,hash,dev,account.id),
     db.prepare('DELETE FROM sessions WHERE account_id=?').bind(account.id),
@@ -627,7 +628,7 @@ export default {async fetch(request,env){
    if(target.terminated_at)throw new ApiError(400,'Permanently terminated profiles cannot sign in, so their password cannot be reset.');
    if(ownerCtx.mode!=='token'&&await isOwnerAccount(db,target,env))throw new ApiError(400,'Owner passwords cannot be reset from the Owner Panel.');
    await budget(db,'owner-reset:'+Math.floor(now/3600000),60,now+3600000);
-   const temp=temporaryPassword(),salt=randomHex(32),hash=await verifier(temp,salt),expires=now+TEMP_PASSWORD_MS;
+   const temp=temporaryPassword(),salt=randomHex(32),hash=await hashPassword(temp,salt),expires=now+TEMP_PASSWORD_MS;
    await db.batch([db.prepare('UPDATE accounts SET salt=?,verifier=?,temp_password_expires_at=? WHERE id=?').bind(salt,hash,expires,target.id),db.prepare('DELETE FROM sessions WHERE account_id=?').bind(target.id)]);
    return json({ok:true,id:target.id,username:target.username,user_id:normalizeUserId(target.user_id||'')||'',temporary_password:temp,expires_at:expires});
   }
