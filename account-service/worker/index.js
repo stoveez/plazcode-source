@@ -648,5 +648,5 @@ export default {async fetch(request,env){
    return json({ok:true,id:targetId,username:target.username,removed:true});
   }
   throw new ApiError(404,'Not found.');
- }catch(error){if(error instanceof ApiError)return json({error:error.message,...(error.extra||{})},error.status);console.error('Account operation failed:',error?.name||'Error');return json({error:'The account service could not finish that request. Please try again.'},503);}
+ }catch(error){if(error instanceof ApiError)return json({error:error.message,...(error.extra||{})},error.status);console.error('Account operation failed:',request.method,new URL(request.url).pathname,error?.name||'Error',String(error?.message||'').replace(/[A-Za-z0-9+/=_-]{40,}/g,'[long value]').slice(0,300));return json({error:'The account service could not finish that request. Please try again.'},503);}
 }};
