@@ -1,0 +1,32 @@
+{
+  "version": "1.25.2",
+  "title": "Old profiles move over when you sign in",
+  "summary": "An owner update: profiles made before the account service moved are brought over the first time you sign in.",
+  "added": [],
+  "improved": [],
+  "fixed": [
+    "**Old profiles work again:** if your profile was made before November 24 and PlazCode said it could not find it, sign in with the same username and password. PlazCode now moves it over to the new account service, with your settings and skills."
+  ],
+  "notes": [
+    "Update the PlazCode app and the extension together (the app's updater does this).",
+    "Windows is unsigned and Mac is not notarized, as before; your computer may ask you to confirm opening it."
+  ],
+  "github": {
+    "summary": "***An owner update: old profiles are brought over to the new account service when you sign in.***",
+    "sections": [
+      {
+        "title": "🛠️ What's fixed",
+        "items": [
+          "**Old profiles work again:** if your profile was made before November 24 and PlazCode said it could not find it, sign in with the same username and password. PlazCode now moves it over to the new account service, with your settings and skills."
+        ]
+      },
+      {
+        "title": "🧪 Notes",
+        "items": [
+          "Update the PlazCode app and the extension together (the app's updater does this).",
+          "Windows is unsigned and Mac is not notarized, as before; your computer may ask you to confirm opening it."
+        ]
+      }
+    ]
+  }
+}

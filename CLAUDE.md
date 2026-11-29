@@ -1,6 +1,6 @@
 # PlazCode private repo: instructions for any AI working here
 
-**Current: 1.25.1 published (2026-11-28; validation 46208231419 on `e277b217`, publish run 46212600968). Further work continues in `development/1.25.1` on `claude/plazcode-dev` until the next version bump (`docs/vault/new-version-checklist.md`). See docs/NOW.md.** See `docs/NOW.md`.
+**Current: 1.25.1 published (2026-11-28; validation 46208231419 on `e277b217`, publish run 46212600968). Further work continues in `development/1.25.2` (not yet published; see docs/NOW.md) on `claude/plazcode-dev` until the next version bump (`docs/vault/new-version-checklist.md`). See docs/NOW.md.** See `docs/NOW.md`.
 > **Start here:** read `docs/NOW.md` first (where the work is, what is unfinished, the next step). Then open only the notes you need from `docs/vault/Home.md`; do not read the whole vault. At the end of a session rewrite `docs/NOW.md`, file anything permanent in the vault, push, and tell the owner. How: `docs/vault/how-we-work.md`. The rules below stay binding.
 >
 > Personal vault (owner's universal notes): if the private repo `stoveez/stoveez` is attached to the session or cloned at `~/stoveez-vault`, also read its `about-me.md` (short). Never copy anything from it into this repo's files, and never put secrets in it.

@@ -10,6 +10,31 @@ async function budget(db,id,max,expires){const row=await first(db,'INSERT INTO b
 // Dispatch may proxy every caller through one IP. Quotas bind to verified proof/account, never a proxy IP.
 async function clientBudget(request,db,kind,now,max){if(kind==='registration')await budget(db,'registration-day:'+Math.floor(now/86400000),2000,now+86400000);}
 async function proof(db,value,now){strict(value,['id','nonce']);if(!/^[a-f0-9]{48}$/.test(value.id)||!Number.isSafeInteger(value.nonce)||value.nonce<0||value.nonce>0xffffffff)throw new ApiError(400,'Invalid sign-in challenge.');const digest=await sha(value.id+':'+value.nonce);if(!digest.startsWith('0'.repeat(PROOF_BITS/4)))throw new ApiError(400,'Invalid sign-in challenge.');const ticket=await first(db,'DELETE FROM challenges WHERE id=? AND expires_at>? RETURNING id',value.id,now);if(!ticket)throw new ApiError(401,'Sign-in challenge expired. Please try again.');}
+const LEGACY_ACCOUNTS_URL='https://plazcode-accounts-stoveez.mistysong24.chatgpt.site';
+async function legacyFetch(env,path,token){
+ const base=String(env?.LEGACY_ACCOUNTS_URL||LEGACY_ACCOUNTS_URL).replace(/\/+$/,'');
+ let response;
+ try{response=await fetch(base+path,{headers:{authorization:'Bearer '+token,accept:'application/json'},redirect:'manual'});}catch{throw new ApiError(503,'The old account service could not be reached. Please try again.');}
+ let value=null;try{value=await response.json();}catch{}
+ if(response.status===403&&value&&(value.banned||value.terminated||value.code==='account_banned'||value.code==='account_terminated'))throw bannedError(value.reason||value.error,Boolean(value.terminated||value.code==='account_terminated'));
+ if(response.status>=500||response.status===429)throw new ApiError(503,'The old account service is busy. Please try again.');
+ if(!response.ok||!value||typeof value!=='object')throw new ApiError(401,'The old account service did not accept this sign-in.');
+ return value;
+}
+async function legacyAccount(env,token){
+ const value=await legacyFetch(env,'/v1/session',token);const p=value.profile;
+ if(!p||typeof p.id!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(p.id)||typeof p.username!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_.-]{2,31}$/.test(p.username))throw new ApiError(401,'The old account service did not accept this sign-in.');
+ return {id:p.id.toLowerCase(),username:p.username,user_id:typeof p.user_id==='string'?p.user_id:''};
+}
+async function legacySync(env,token){
+ const value=await legacyFetch(env,'/v1/sync',token);
+ const raw=value.document;if(!raw||typeof raw!=='object')return null;
+ // Keep every setting and skill the new service accepts; skip any it does not.
+ const out={settings:{},skills:{}};
+ for(const [k,v] of Object.entries(raw.settings&&typeof raw.settings==='object'?raw.settings:{})){try{cleanDocument({settings:{[k]:v},skills:{}});out.settings[k]=v;}catch{}}
+ for(const [k,v] of Object.entries(raw.skills&&typeof raw.skills==='object'?raw.skills:{})){try{cleanDocument({settings:{},skills:{[k]:v}});out.skills[k]=v;}catch{}}
+ try{return cleanDocument(out);}catch{return null;}
+}
 function primaryOwnerUserIds(env){
  const out=new Set();
  for(const raw of String(env?.OWNER_USER_IDS||'').split(',')){
@@ -245,6 +270,41 @@ export default {async fetch(request,env){
    const salt=randomHex(32),hash=await verifier(body.new_password,salt);
    await db.batch([db.prepare('UPDATE accounts SET salt=?,verifier=?,temp_password_expires_at=NULL WHERE id=? AND temp_password_expires_at IS NOT NULL').bind(salt,hash,account.id),db.prepare('DELETE FROM sessions WHERE account_id=?').bind(account.id)]);
    return json(await issue(db,account,now,env));
+  }
+  if(path==='/v1/migrate-legacy'&&request.method==='POST'){
+   // Move one profile over from the old account service. The app first signs in
+   // there with the person's password and passes the old session token; this
+   // server asks the old service who that token belongs to and trusts only that
+   // answer (never the app's claim). The same profile ID and User ID are kept.
+   await clientBudget(request,db,'password',now,12);const body=strict(await boundedJson(request),['username','password','legacy_token','proof']);
+   const name=username(body.username);password(body.password);
+   if(typeof body.legacy_token!=='string'||!/^[a-f0-9]{64}$/.test(body.legacy_token))throw new ApiError(400,'Invalid old sign-in.');
+   await proof(db,body.proof,now);await budget(db,'password-day:'+Math.floor(now/86400000),20000,now+86400000);await budget(db,'name:'+Math.floor(now/900000)+':'+await sha(name.key),12,now+900000);await budget(db,'migrate-day:'+Math.floor(now/86400000),5000,now+86400000);
+   const dev=deviceHeader(request);
+   const devBan=await checkDeviceBan(db,dev);
+   if(devBan)throw bannedError(devBan.reason,Boolean(devBan.permanent));
+   const old=await legacyAccount(env,body.legacy_token);
+   if(String(old.username).toLowerCase()!==name.key)throw new ApiError(401,'The old account service did not accept this sign-in.');
+   const taken=await first(db,'SELECT id,username,username_key,salt,verifier,user_id,banned_at,terminated_at,ban_reason FROM accounts WHERE username_key=? OR id=? ORDER BY (id=?) DESC LIMIT 1',name.key,old.id,old.id);
+   if(taken){
+    if(taken.id!==old.id)throw new ApiError(409,'That username was already taken on the new account service by a newer profile, so this old profile could not be moved. Ask an owner for help.');
+    // Already moved (for example by a second computer a moment ago): this is a normal sign-in.
+    if(!same(await verifier(body.password,taken.salt),taken.verifier))throw new ApiError(401,'Incorrect username or password.');
+    if(taken.terminated_at)throw bannedError(taken.ban_reason,true);
+    if(taken.banned_at)throw bannedError(taken.ban_reason,false);
+    return json(await issue(db,taken,now,env));
+   }
+   let userId=normalizeUserId(old.user_id||'');
+   if(userId&&await first(db,'SELECT id FROM accounts WHERE user_id=? LIMIT 1',userId))userId=null;
+   if(!userId)userId=await generateUniqueUserId(db);
+   const uidBan=await findUserIdBan(db,userId);
+   if(uidBan){await recordDeviceBan(db,dev,{id:uidBan.id,username:uidBan.username,ban_reason:uidBan.reason},uidBan.permanent,now);throw bannedError(uidBan.reason,uidBan.permanent);}
+   const salt=randomHex(32),hash=await verifier(body.password,salt);
+   try{await run(db,'INSERT INTO accounts (id,username,username_key,salt,verifier,created_at,last_seen_at,last_device_hash,user_id) VALUES (?,?,?,?,?,?,?,?,?)',old.id,old.username,name.key,salt,hash,now,now,dev,userId);}catch(error){if(/unique/i.test(String(error.message)))throw new ApiError(409,'That username is already taken.');throw error;}
+   if(dev)await linkDeviceUser(db,dev,userId,now);
+   // Bring the synced settings and skills along. Failing to read them never blocks the sign-in.
+   try{const doc=await legacySync(env,body.legacy_token);if(doc)await run(db,'INSERT INTO documents (account_id,revision,document,updated_at) VALUES (?,1,?,?) ON CONFLICT(account_id) DO NOTHING',old.id,JSON.stringify(doc),now);}catch{}
+   return json(await issue(db,{id:old.id,username:old.username,username_key:name.key,user_id:userId},now,env),201);
   }
   if(path==='/v1/password/reset-request'&&request.method==='POST'){
    // Someone who forgot their password asks the owners for a reset from this computer.

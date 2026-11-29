@@ -30,3 +30,6 @@ development/1.25.0/overlay/LICENSE text eol=lf
 development/1.25.1/overlay/PlazCode-Extension/starter-skills/ro-engineer/** -text
 development/1.25.1/dependency-notices/** -text
 development/1.25.1/overlay/LICENSE text eol=lf
+development/1.25.2/overlay/PlazCode-Extension/starter-skills/ro-engineer/** -text
+development/1.25.2/dependency-notices/** -text
+development/1.25.2/overlay/LICENSE text eol=lf

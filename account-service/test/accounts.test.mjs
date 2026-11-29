@@ -355,3 +355,41 @@ test('reset requests: one at a time per computer, owner approve/deny, finish onl
  const refused=await call(db,'/v1/owner/reset-requests/'+bossReq.data.request.id+'/approve','POST',{},bossLogin.data.token,{'x-plazcode-device':'d'.repeat(64)},ownerEnv);
  assert.equal(refused.status,400);assert.match(refused.data.error,/Owner passwords/);
 });
+
+test('legacy migration: same profile ID and User ID, same password, synced data copied, taken names and bad tokens refused',async()=>{
+ const db=database(),realFetch=globalThis.fetch;
+ const oldId='0b9a4c1e-7f2d-4a53-9c1d-5e6f7a8b9c0d',oldToken='a'.repeat(64);
+ const oldAccounts={[oldToken]:{profile:{id:oldId,username:'OldPlayer',user_id:'PC-ABCD-2345',is_owner:false},document:{settings:{rsSounds:false,rsFutureSetting:'ignored by this service'},skills:{mine:{id:'mine',name:'Old skill'}}}}};
+ globalThis.fetch=async(url,init)=>{const u=new URL(String(url));if(u.origin!=='https://old.example')throw new Error('unexpected host '+u.origin);const token=String(init?.headers?.authorization||'').replace('Bearer ','');const old=oldAccounts[token];if(!old)return new Response(JSON.stringify({error:'Please sign in again.'}),{status:401});if(u.pathname==='/v1/session')return new Response(JSON.stringify({profile:old.profile,expires_at:Date.now()+1000}));if(u.pathname==='/v1/sync')return new Response(JSON.stringify({revision:3,document:old.document}));return new Response('{}',{status:404});};
+ const env={LEGACY_ACCOUNTS_URL:'https://old.example'},dev='3'.repeat(64);
+ try{
+  // Not on the new service yet: normal login says so.
+  assert.equal((await call(db,'/v1/login','POST',{username:'OldPlayer',password:'test-only-old-password',proof:fixtureProof(db)},undefined,{},env)).status,401);
+  const moved=await call(db,'/v1/migrate-legacy','POST',{username:'oldplayer',password:'test-only-old-password',legacy_token:oldToken,proof:fixtureProof(db)},undefined,{'X-PlazCode-Device':dev},env);
+  assert.equal(moved.status,201);assert.equal(moved.data.profile.id,oldId);assert.equal(moved.data.profile.username,'OldPlayer');assert.equal(moved.data.profile.user_id,'PC-ABCD-2345');
+  const synced=await call(db,'/v1/sync','GET',undefined,moved.data.token);assert.deepEqual(synced.data.document,{settings:{rsSounds:false},skills:{mine:{id:'mine',name:'Old skill'}}});
+  // The password now works on the new service, a wrong one does not.
+  assert.equal((await call(db,'/v1/login','POST',{username:'OldPlayer',password:'test-only-old-password',proof:fixtureProof(db)},undefined,{},env)).status,200);
+  assert.equal((await call(db,'/v1/login','POST',{username:'OldPlayer',password:'test-only-wrong-password',proof:fixtureProof(db)},undefined,{},env)).status,401);
+  // A second computer moving the same profile a moment later is just a sign-in.
+  const again=await call(db,'/v1/migrate-legacy','POST',{username:'OldPlayer',password:'test-only-old-password',legacy_token:oldToken,proof:fixtureProof(db)},undefined,{},env);assert.equal(again.status,200);assert.equal(again.data.profile.id,oldId);
+  const wrong=await call(db,'/v1/migrate-legacy','POST',{username:'OldPlayer',password:'test-only-wrong-password',legacy_token:oldToken,proof:fixtureProof(db)},undefined,{},env);assert.equal(wrong.status,401);
+  // A token the old service does not know, or one for a different name, moves nothing.
+  assert.equal((await call(db,'/v1/migrate-legacy','POST',{username:'OldPlayer',password:'test-only-old-password',legacy_token:'b'.repeat(64),proof:fixtureProof(db)},undefined,{},env)).status,401);
+  assert.equal((await call(db,'/v1/migrate-legacy','POST',{username:'SomeoneElse',password:'test-only-old-password',legacy_token:oldToken,proof:fixtureProof(db)},undefined,{},env)).status,401);
+  assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM accounts').get().n,1);
+  // A newer profile already took the name: the old one is not moved, and nobody is signed in as the wrong person.
+  const takenToken='c'.repeat(64);oldAccounts[takenToken]={profile:{id:'1c9a4c1e-7f2d-4a53-9c1d-5e6f7a8b9c0e',username:'TakenName',user_id:'',is_owner:false},document:{settings:{},skills:{}}};
+  assert.equal((await call(db,'/v1/register','POST',{username:'TakenName',password:'test-only-new-password',proof:fixtureProof(db)},undefined,{},env)).status,201);
+  const conflict=await call(db,'/v1/migrate-legacy','POST',{username:'TakenName',password:'test-only-old-password',legacy_token:takenToken,proof:fixtureProof(db)},undefined,{},env);assert.equal(conflict.status,409);assert.match(conflict.data.error,/already taken/);
+  // An old account with no User ID gets a fresh one; a banned old account stays out.
+  const bareToken='d'.repeat(64);oldAccounts[bareToken]={profile:{id:'2c9a4c1e-7f2d-4a53-9c1d-5e6f7a8b9c0f',username:'NoUserId',user_id:'',is_owner:false},document:{settings:{},skills:{}}};
+  const bare=await call(db,'/v1/migrate-legacy','POST',{username:'NoUserId',password:'test-only-old-password',legacy_token:bareToken,proof:fixtureProof(db)},undefined,{},env);assert.equal(bare.status,201);assert.match(bare.data.profile.user_id,/^PC-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+  // The primary owner keeps owner access because the User ID is kept.
+  const ownerToken='e'.repeat(64);oldAccounts[ownerToken]={profile:{id:'3c9a4c1e-7f2d-4a53-9c1d-5e6f7a8b9c10',username:'TheOwner',user_id:'PC-EBPW-Q3M7',is_owner:true},document:{settings:{},skills:{}}};
+  const owner=await call(db,'/v1/migrate-legacy','POST',{username:'TheOwner',password:'test-only-owner-password',legacy_token:ownerToken,proof:fixtureProof(db)},undefined,{},{...env,OWNER_USER_IDS:'PC-EBPW-Q3M7'});assert.equal(owner.status,201);assert.equal(owner.data.profile.is_owner,true);
+  // Old service down: a clear busy answer, nothing created.
+  globalThis.fetch=async()=>{throw new Error('offline');};
+  const down=await call(db,'/v1/migrate-legacy','POST',{username:'Another',password:'test-only-old-password',legacy_token:'f'.repeat(64),proof:fixtureProof(db)},undefined,{},env);assert.equal(down.status,503);
+ }finally{globalThis.fetch=realFetch;db.sqlite.close();}
+});
