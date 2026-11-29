@@ -1,0 +1,19 @@
+✨ **PlazCode 1.25.1**
+***An owner update: password reset requests, and fixes for sign-in and Direct Chat tools.***
+
+***✨ What's new***
+- **Password reset requests:** a Forgot your password? link on the sign-in screen sends a request to the owners. Once approved, PlazCode asks for a new password on that computer.
+
+***🛠️ What's fixed***
+- Creating a profile or signing in no longer fails with "Sign-in is busy" when several people sign in at once.
+- Direct Chat tools no longer fail with "Task checkpoint not found".
+
+***🧪 Notes***
+- Update the PlazCode app and the extension together (the app's updater does this).
+- Windows is unsigned and Mac is not notarized, as before; your computer may ask you to confirm opening it.
+
+***📥 How to update***
+- Open PlazCode, or choose Updates → Update now.
+- Manual downloads: PlazCode-1.25.1.zip for Windows, PlazCode-macOS-1.25.1.zip for Mac, PlazCode-Linux-1.25.1.tar.gz for Linux, or PlazCode-Firefox-1.25.1.zip for Firefox.
+- Reload your extension and refresh your AI tabs. Firefox users: reload the temporary add-on after restarting Firefox.
+- Your settings, memory and connections are kept.

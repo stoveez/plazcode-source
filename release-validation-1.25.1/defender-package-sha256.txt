@@ -1,0 +1,5 @@
+
+Algorithm : SHA256
+Hash      : DA7963F14610E5FC09AA46D58564F49C6D61F1735629491553AFA1861DD0B2CB
+Path      : D:\a\plazcode-source\plazcode-source\artifacts\PlazCode-1.25.1-development.zip
+

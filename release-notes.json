@@ -1,5 +1,47 @@
 [
   {
+    "version": "1.25.1",
+    "title": "Password reset requests and sign-in fixes",
+    "summary": "An owner update: people who forget their password can ask for a reset, and owners can approve it.",
+    "added": [
+      "**Password reset requests:** a Forgot your password? link on the sign-in screen sends a request to the owners. Once approved, PlazCode asks for a new password on that computer."
+    ],
+    "improved": [],
+    "fixed": [
+      "Creating a profile or signing in no longer fails with \"Sign-in is busy\" when several people sign in at once.",
+      "Direct Chat tools no longer fail with \"Task checkpoint not found\"."
+    ],
+    "notes": [
+      "Update the PlazCode app and the extension together (the app's updater does this).",
+      "Windows is unsigned and Mac is not notarized, as before; your computer may ask you to confirm opening it."
+    ],
+    "github": {
+      "summary": "***An owner update: password reset requests, and fixes for sign-in and Direct Chat tools.***",
+      "sections": [
+        {
+          "title": "✨ What's new",
+          "items": [
+            "**Password reset requests:** a Forgot your password? link on the sign-in screen sends a request to the owners. Once approved, PlazCode asks for a new password on that computer."
+          ]
+        },
+        {
+          "title": "🛠️ What's fixed",
+          "items": [
+            "Creating a profile or signing in no longer fails with \"Sign-in is busy\" when several people sign in at once.",
+            "Direct Chat tools no longer fail with \"Task checkpoint not found\"."
+          ]
+        },
+        {
+          "title": "🧪 Notes",
+          "items": [
+            "Update the PlazCode app and the extension together (the app's updater does this).",
+            "Windows is unsigned and Mac is not notarized, as before; your computer may ask you to confirm opening it."
+          ]
+        }
+      ]
+    }
+  },
+  {
     "version": "1.24.31",
     "title": "Startup, sign-in and ChatGPT fixes",
     "summary": "Fixes for ChatGPT, DeepSeek, startup and sign-in problems found since 1.24.30, plus a guest mode.",
