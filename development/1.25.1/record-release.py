@@ -59,9 +59,10 @@ def record(phase):
         p.write_text(p.read_text().replace('No protected release has shipped; Windows/Mac and installed-extension gates are still required.',
             f'Protected release 1.25.1 shipped after all platform/browser and packaged Mac gates passed (validation {run}, publication {publish}).'))
         p = ROOT / 'docs/version-notes/1.25.1/NEXT-UPDATE-PLAN.md'
-        text = p.read_text()
-        text = text.replace('code protection and permanent tool approvals are now in progress.', 'code protection and permanent tool approvals shipped in 1.25.1.')
-        p.write_text(text)
+        if p.exists():  # optional plan note; 1.25.1 had none and the main record failed (2026-11-28)
+            text = p.read_text()
+            text = text.replace('code protection and permanent tool approvals are now in progress.', 'code protection and permanent tool approvals shipped in 1.25.1.')
+            p.write_text(text)
         p = ROOT / 'docs/vault/test-builds.md'
         p.write_text(p.read_text() + f'\n## 1.24.30 ({stamp})\nOwner requested direct release. Full production validation and packaged Mac desktop lifetime gate passed; validated bytes were published without rebuilding. No separate test zips were delivered.\n')
 
