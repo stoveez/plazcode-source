@@ -11,9 +11,16 @@ page = page.replace("__PLAZCODE_I18N_CATALOG__", () => core("i18n-catalog.js")).
 const dockRs = read("agent/src/studio_dock.rs"), mainRs = read("agent/src/main.rs");
 assert(/DOCK_PILL_HEIGHT_LOGICAL: i32 = 48/.test(dockRs) && !/requested_height_logical\.clamp\(DOCK_MIN_HEIGHT_LOGICAL/.test(dockRs), "the window may shrink to the minimized height");
 assert(/std::thread::spawn\(\|\| \{ std::thread::sleep\(Duration::from_secs\(6\)\); std::process::exit\(0\); \}\)/.test(mainRs) && /tokio::time::timeout\(Duration::from_secs\(4\)/.test(mainRs), "quitting has a time limit and a watchdog");
-const { chromium } = require("playwright");
 (async () => {
-  const browser = await chromium.launch({ executablePath: process.env.PLAZCODE_CHROMIUM, args: ["--no-sandbox"] });
+  // Same rule as the other real-browser checks: skip where no Chromium is installed (native jobs), unless required.
+  let browser = null, why = "";
+  if (process.env.PLAZCODE_TEST_BROWSER !== "skip") {
+    try { const { chromium } = require("playwright"); const exe = process.env.PLAZCODE_CHROMIUM; browser = await chromium.launch(exe ? { executablePath: exe, args: ["--no-sandbox"] } : {}); } catch (error) { why = String((error && error.message) || error); }
+  } else why = "PLAZCODE_TEST_BROWSER=skip";
+  if (!browser) {
+    if (process.env.PLAZCODE_REQUIRE_BROWSER === "1") throw new Error("Chromium is required for the Studio dock check: " + why);
+    console.log("PASS Studio dock source checks; SKIP real-browser dock layout check (" + why.slice(0, 120) + ")"); return;
+  }
   const p = await browser.newPage({ viewport: { width: 680, height: 88 } });
   await p.addInitScript(() => { window.__PLAZCODE_DOCK_BOOT__ = { apiUrl: "http://dock.test", key: "k" }; window.ipc = { postMessage: m => { (window.__ipc = window.__ipc || []).push(m); } }; });
   await p.route("http://dock.test/**", r => r.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "Unauthorized" }) }));
