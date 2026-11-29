@@ -1,0 +1,15 @@
+✨ **PlazCode 1.25.2**
+***An owner update: old profiles are brought over to the new account service when you sign in.***
+
+***🛠️ What's fixed***
+- **Old profiles work again:** if your profile was made before November 24 and PlazCode said it could not find it, sign in with the same username and password. PlazCode now moves it over to the new account service, with your settings and skills.
+
+***🧪 Notes***
+- Update the PlazCode app and the extension together (the app's updater does this).
+- Windows is unsigned and Mac is not notarized, as before; your computer may ask you to confirm opening it.
+
+***📥 How to update***
+- Open PlazCode, or choose Updates → Update now.
+- Manual downloads: PlazCode-1.25.2.zip for Windows, PlazCode-macOS-1.25.2.zip for Mac, PlazCode-Linux-1.25.2.tar.gz for Linux, or PlazCode-Firefox-1.25.2.zip for Firefox.
+- Reload your extension and refresh your AI tabs. Firefox users: reload the temporary add-on after restarting Firefox.
+- Your settings, memory and connections are kept.
