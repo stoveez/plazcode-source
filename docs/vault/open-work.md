@@ -212,6 +212,9 @@ Full CI [41449512168](https://github.com/stoveez/plazcode-source/actions/runs/41
 
 # Open work
 
+- 2026-11-29: 1.25.2 published. Validation 46221788212 on `120718f`; publish run 46225773632. Permanent approvals and code protection are complete. Live feed/download verification and Private visibility restoration remain. Other deferred features and original live Studio/account checks remain open. No separate test-build delivery.
+
+
 - 2026-11-29: 1.25.2 assembled; public publication pending. Validation 46221788212 on `120718f`; publish run 46225773632. Permanent approvals and code protection are complete. Public publication remains. Other deferred features and original live Studio/account checks remain open. No separate test-build delivery.
 
 
