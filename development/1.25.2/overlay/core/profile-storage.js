@@ -4,19 +4,30 @@ const PlazCodeProfileStorage = (() => {
 
 
 
-  async function select(
-    storage, pairingKeyName, next, prefSync
+
+  const ID = 'plazcode-profile-id';
+  const DATA = 'plazcode-profile-data:';
+  const LEGACY = 'plazcode-profile-legacy';
+  const PENDING = 'plazcode-profile-switch';
+
+  function activeKeys(saved, pairingKeyName) {
+    return Object.keys(saved).filter(key => !key.startsWith('plazcode-profile-') && key !== pairingKeyName);
+  }
+
+  async function activate(
+    storage, keys, incoming,
+    pending, prefSync
   ) {
-    const saved = await storage.get(null);
-    const previous = saved['plazcode-profile-id'];
-    if (previous === next.id) return false;
-    const keys = Object.keys(saved).filter(key => !key.startsWith('plazcode-profile-') && key !== pairingKeyName);
-    const outgoing = Object.fromEntries(keys.map(key => [key, saved[key]]));
-    if (previous) await storage.set({['plazcode-profile-data:' + previous]: outgoing});
-    const incoming = saved['plazcode-profile-data:' + next.id] || (next.owns_legacy_data && !previous ? outgoing : {});
     const swap = async () => {
       await storage.remove(keys);
-      await storage.set({...incoming, 'plazcode-profile-id': next.id});
+      // Complete the switch in the same write as the new ID and its active data.
+      // An interrupted write leaves the journal and the snapshots ready to retry.
+      await storage.set({
+        ...incoming,
+        [ID]: pending.id,
+        [PENDING]: null,
+        ...(pending.importLegacy ? { [LEGACY]: null } : {}),
+      });
     };
     if (prefSync) {
       prefSync.reset();
@@ -24,6 +35,36 @@ const PlazCodeProfileStorage = (() => {
     } else {
       await swap();
     }
+  }
+
+  async function select(
+    storage, pairingKeyName, next, prefSync
+  ) {
+    let saved = await storage.get(null);
+    const interrupted = saved[PENDING];
+    if (interrupted) {
+      // The top-level keys may already be gone. Finish from the staged
+      // snapshots before taking any new snapshot of the active workspace.
+      const incoming = saved[interrupted.importLegacy ? LEGACY : DATA + interrupted.id] || {};
+      await activate(storage, activeKeys(saved, pairingKeyName), incoming, interrupted, prefSync);
+      if (interrupted.id === next.id) return true;
+      saved = await storage.get(null);
+    }
+
+    const previous = saved[ID];
+    if (previous === next.id) return false;
+    const keys = activeKeys(saved, pairingKeyName);
+    const outgoing = Object.fromEntries(keys.map(key => [key, saved[key]]));
+    const backup = {};
+    if (previous) backup[DATA + previous] = outgoing;
+    if (!previous && keys.length) backup[LEGACY] = outgoing;
+
+    const legacy = backup[LEGACY] || saved[LEGACY];
+    const target = saved[DATA + next.id];
+    const importLegacy = Boolean(next.owns_legacy_data && !target && legacy);
+    const pending = { id: next.id, importLegacy };
+    await storage.set({ ...backup, [PENDING]: pending });
+    await activate(storage, keys, (importLegacy ? legacy : target) || {}, pending, prefSync);
     return true;
   }
 

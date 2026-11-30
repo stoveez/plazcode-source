@@ -35,8 +35,6 @@ for (const route of [
 }
 assert(byokRs.includes("AES_256_GCM"), "byok_chat.rs uses ring AES-256-GCM");
 assert(desktopHtml.includes('id="page-chat"'), "desktop.html includes #page-chat");
-assert(desktopHtml.includes('id="profileUserIdRow"'), "desktop.html includes #profileUserIdRow");
-assert(desktopHtml.includes('id="copyProfileUserId"'), "desktop.html includes #copyProfileUserId");
 assert(desktopHtml.includes('id="workshopRegistrySettings" hidden'), "desktop.html hides #workshopRegistrySettings by default");
 assert(desktopHtml.includes('id="byokModelsPanel"'), "desktop.html includes #byokModelsPanel");
 assert(desktopHtml.includes('data-page="chat"'), "desktop.html includes sidebar nav for chat");

@@ -10,6 +10,10 @@ Settings, private skills, profile pictures, memory and history already on the de
 
 Linux was verified with the real app and Chromium, using upgrade data in the previous registry format. The app opened the saved workspace, loaded its settings, skills, memory and picture, refused an old bridge session after switching, and reopened a new local profile after restart. Windows and macOS packaged upgrades remain to be verified. This requires a new desktop app and matching extension for release.
 
+## Browser profile recovery
+
+The extension stages a copy of the outgoing data before switching, and finishes an interrupted switch before it takes another copy. The first Guest visit keeps earlier unpartitioned browser settings available for the original profile. Current profile data and pairing information retain their existing storage keys.
+
 ## Historical sign-in notes
 
 ## 2026-11-02 — guest/signup full test builds VERIFIED and DELIVERED

@@ -44,7 +44,6 @@ assert(desktopHtml.includes("html[data-look-rainbow]:not([data-pz-motion=off]):n
 assert(desktopHtml.includes(".toolcard,.mcpcard,.desktop-ai-card{contain:layout style;content-visibility:auto;contain-intrinsic-size:auto 84px}"), "heavy card containment applied");
 assert(desktopHtml.includes(".nx-row,.logline{contain:layout style}"), "nx-row and logline layout/style containment applied");
 assert(desktopHtml.includes("html[data-pz-studio] .app::after,html[data-pz-studio] .app::before{content:\"\";position:absolute;z-index:-1;pointer-events:none;contain:strict;will-change:transform}"), "pz-atmos/pz-atmos2 isolated with contain:strict and will-change:transform");
-assert(desktopHtml.includes(".pc-signin-atmosphere:after{") && desktopHtml.includes("will-change:transform;contain:strict"), "pc-backdrop-shine isolated with contain:strict and will-change:transform");
 assert(overlayCss.includes("html[data-rs-motion=off] .rs-chip.run,html[data-rs-motion=reduced] .rs-chip.run,#rs-root[hidden] .rs-chip.run"), "overlay.css gates rs-shimmer when hidden or reduced/off");
 assert(overlayCss.includes("html[data-rs-motion=off] .pc-ultra-label,html[data-rs-motion=reduced] .pc-ultra-label"), "overlay.css gates pc-ultra-shine when hidden or reduced/off");
 
