@@ -30,7 +30,7 @@ if '--page' in sys.argv:
     page = [cs['js'] for cs in manifest['content_scripts'] if 'https://www.kimi.com/*' in cs['matches'] and len(cs['js']) > 10][0]
     base = {"allowJs": True, "checkJs": True, "noEmit": True, "target": "es2022", "lib": ["dom", "dom.iterable", "es2022"], "skipLibCheck": True,
             "types": ["chrome"], "typeRoots": [os.path.join(CACHE, 'node_modules', '@types')], "noUnusedLocals": True, "noImplicitReturns": True}
-    for label, files in (('page scripts', page), ('background.js', ['background.js'])):
+    for label, files in (('page scripts', page), ('background.js', ['core/profile-storage.js', 'background.js'])):
         with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as cfg:
             json.dump({"compilerOptions": base, "files": [os.path.abspath(os.path.join(tree, f)) for f in files] + [os.path.join(HERE, 'globals.d.ts')]}, cfg)
         out = subprocess.run([tsc(), '-p', cfg.name], capture_output=True, text=True).stdout

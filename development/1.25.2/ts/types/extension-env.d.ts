@@ -34,3 +34,12 @@ declare const PlazCodeVersion: {
 };
 declare var PlazCodeI18n: PlazCodeI18nApi;
 declare var PlazCodeMountEffortPicker: (select: HTMLSelectElement | null) => { refresh(): void; close(focus?: boolean): void } | null;
+
+declare const PlazCodeProfileStorage: {
+  select(
+    storage: ChromeStorageArea,
+    pairingKeyName: string,
+    next: { id: string; owns_legacy_data?: boolean },
+    prefSync: { reset(): void; silently(work: () => Promise<void>): Promise<void> } | null
+  ): Promise<boolean>;
+};

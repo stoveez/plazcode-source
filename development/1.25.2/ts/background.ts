@@ -87,6 +87,7 @@ if (typeof importScripts === "function") importScripts("protection.js");
 // Which AI chat site runs Ask PlazCode (core/ask-site.js, TypeScript: ts/core/ask-site.ts). Firefox lists it as a background script.
 if (typeof importScripts === "function") importScripts("core/ask-site.js");
 if (typeof importScripts === "function") importScripts("core/pref-sync.js");
+if (typeof importScripts === "function") importScripts("core/profile-storage.js");
 // 1.24.30 (protection review): a missing or broken verifier now stops work instead of passing; the packaged
 // protection.js always carries the release key (an unconfigured key only exists in unpackaged development source).
 const protectionCheck = async () => {
@@ -294,15 +295,11 @@ async function ensureAccountContext(liveStatus?: any): Promise<void>{
     if(status.profile_required||!status.profile){accountEpoch='';throw new Error('Open PlazCode and choose a profile.');}
     const next=status.profile;
     if(accountEpoch&&accountEpoch!==next.epoch){accountEpoch='';chrome.runtime.reload();throw new Error('PlazCode profile changed. Refresh this AI tab.');}
-    const saved=await chrome.storage.local.get(null), previous=saved['plazcode-profile-id'];
-    if(previous!==next.id){
-      const keys=Object.keys(saved).filter(k=>!k.startsWith('plazcode-profile-')&&k!==PAIRING_KEY);
-      const outgoing=Object.fromEntries(keys.map(k=>[k,saved[k]]));
-      if(previous)await chrome.storage.local.set({['plazcode-profile-data:'+previous]:outgoing});
-      const incoming=saved['plazcode-profile-data:'+next.id]||(next.owns_legacy_data&&!previous?outgoing:{});
-      const swap=async()=>{await chrome.storage.local.remove(keys);await chrome.storage.local.set({...incoming,'plazcode-profile-id':next.id});};
-      const prefSync=typeof desktopPrefSync!=='undefined'?desktopPrefSync:null;if(prefSync){prefSync.reset();await prefSync.silently(swap);}else await swap();
-      if(typeof chrome.runtime.reload==='function'){chrome.runtime.reload();throw new Error('PlazCode profile selected. Refresh this AI tab.');}
+    const prefSync=typeof desktopPrefSync!=='undefined'?desktopPrefSync:null;
+    const changed=await PlazCodeProfileStorage.select(chrome.storage.local,PAIRING_KEY,next,prefSync);
+    if(changed && typeof chrome.runtime.reload==='function'){
+      chrome.runtime.reload();
+      throw new Error('PlazCode profile selected. Refresh this AI tab.');
     }
     accountEpoch=next.epoch;accountIdentity=next.id;
   })();
