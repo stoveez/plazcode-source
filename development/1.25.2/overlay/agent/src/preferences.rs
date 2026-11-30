@@ -153,7 +153,7 @@ pub struct Appearance {
     #[serde(default = "default_on")]
     pub ripple: bool,
     /// The app's custom colour ("#rrggbb"), shared with the PlazCode bar, popup and side panels (2026-11-14: the bar did not follow a
-    /// custom theme). Stays on this computer: the account service only accepts the ready-made themes (see account_sync.rs).
+    /// custom theme). Stays on this computer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom: Option<String>,
     /// Optional crisp Pixel Mode toggle & lightweight Canvas Signal Rain backdrop (stay on this computer alongside Feel).
@@ -946,18 +946,6 @@ impl PreferencesStore {
         self.replace_unlocked(next, &touched, None)
     }
 
-    pub fn patch_if_unchanged(&self, before: &serde_json::Value, incoming: &serde_json::Value) -> anyhow::Result<DesktopPreferences> {
-        let _op = self.operation.lock().map_err(|_| anyhow::anyhow!("preferences operation lock poisoned"))?;
-        let prev = self.snapshot();
-        let mut current = serde_json::to_value(&prev)?;
-        for (key, value) in incoming.as_object().ok_or_else(|| anyhow::anyhow!("Invalid synced preferences"))? {
-            if current.get(key) == before.get(key) { current[key] = value.clone(); }
-        }
-        let next: DesktopPreferences = serde_json::from_value(current)?;
-        let touched = changed_keys(&prev, &next);
-        self.replace_unlocked(next, &touched, None)
-    }
-
     pub fn select_path(&self, path: PathBuf) -> anyhow::Result<()> {
         let _op = self.operation.lock().map_err(|_| anyhow::anyhow!("preferences operation lock poisoned"))?;
         let loaded = Self::load_from(path.clone());
@@ -1260,7 +1248,6 @@ mod tests {
 
 }
 
-#[cfg(test)]mod sync_tests{use super::*;#[test]fn sync_preserves_changes_made_during_network_wait(){let path=std::env::temp_dir().join(format!("plazcode-sync-prefs-{}-{}.json",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));let store=PreferencesStore::load_from(path.clone());let before=serde_json::to_value(store.snapshot()).unwrap();store.patch(serde_json::json!({"rsSounds":false})).unwrap();store.patch_if_unchanged(&before,&serde_json::json!({"rsSounds":true,"rsLanguage":"fr"})).unwrap();assert!(!store.snapshot().sounds);assert_eq!(store.snapshot().language,"fr");let _=std::fs::remove_file(path);}}
 #[cfg(test)]
 mod extension_sync_tests {
     use super::*;

@@ -38,7 +38,6 @@ fn write_at(path:&Path,value:&Value)->Result<()>{
 }
 pub fn read(id:&str)->Result<Value>{let _guard=FILES.lock().map_err(|_|anyhow::anyhow!("Picture storage is busy"))?;read_at(&path(id)?)}
 pub fn set(id:&str,value:&Value)->Result<()>{let _guard=FILES.lock().map_err(|_|anyhow::anyhow!("Picture storage is busy"))?;write_at(&path(id)?,value)}
-pub fn apply_if_unchanged(id:&str,before:&Value,incoming:&Value)->Result<()>{let _guard=FILES.lock().map_err(|_|anyhow::anyhow!("Picture storage is busy"))?;let path=path(id)?;let current=read_at(&path)?;if current==*before&&current!=*incoming{write_at(&path,incoming)?;}Ok(())}
 pub fn revision(id:&str)->Option<String>{let metadata=std::fs::symlink_metadata(path(id).ok()?).ok()?;if !metadata.is_file()||metadata.file_type().is_symlink(){return None;}Some(format!("{}-{}",metadata.len(),metadata.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos()))}
 #[cfg(test)]mod tests{use super::*;
 #[test]fn rejects_external_svg_forged_and_oversized_pictures(){

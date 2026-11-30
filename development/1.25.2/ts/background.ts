@@ -291,7 +291,7 @@ async function ensureAccountContext(liveStatus?: any): Promise<void>{
       status=await response.json();
     }
     if(!('profile_required' in status)||status.accounts_enabled===false)return; // Older desktops and account-free headless tools.
-    if(status.profile_required||!status.profile){accountEpoch='';throw new Error('Open PlazCode, choose a profile and log in.');}
+    if(status.profile_required||!status.profile){accountEpoch='';throw new Error('Open PlazCode and choose a profile.');}
     const next=status.profile;
     if(accountEpoch&&accountEpoch!==next.epoch){accountEpoch='';chrome.runtime.reload();throw new Error('PlazCode profile changed. Refresh this AI tab.');}
     const saved=await chrome.storage.local.get(null), previous=saved['plazcode-profile-id'];

@@ -527,9 +527,7 @@ pub async fn catalog_handler(
 
     let filtered = filter_items(items, query, kind, category, engine, sort);
     let local_skills = crate::skills::STORE.lock().await.list_local_for_workshop();
-    let is_owner = state.accounts.active().is_some_and(|p| p.is_owner)
-        || state.owner_account_token.read().await.is_some()
-        || state.owner_workshop_token.read().await.is_some();
+    let is_owner = state.owner_workshop_token.read().await.is_some();
     let safe_url = if is_owner { reg_url_str } else { String::new() };
     let safe_err = if is_owner {
         registry_error
@@ -794,9 +792,9 @@ pub async fn upload_handler(State(state): State<crate::AppState>, Json(req): Jso
         let ram_owner = state.owner_workshop_token.read().await.clone();
         let token = match req["token"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
             Some(t) => Some(t.to_string()),
-            None => state.accounts.active_token().await.or_else(|| ram_owner.clone()),
+            None => ram_owner.clone(),
         };
-        let token = token.ok_or_else(|| anyhow::anyhow!("Sign in to your PlazCode account (or provide an upload token) to submit to the Workshop registry."))?;
+        let token = token.ok_or_else(|| anyhow::anyhow!("A Workshop upload token is required to submit to the registry."))?;
 
         let mut url = base.clone();
         url.set_path(&format!("{}/api/v1/skills", base.path().trim_end_matches('/')));
@@ -921,17 +919,8 @@ async fn apply_owner_headers(
         Some(t) => Some(t.to_string()),
         None => state.owner_workshop_token.read().await.clone(),
     };
-    let active_tok = state.accounts.active_token().await;
-    anyhow::ensure!(
-        ram_owner.is_some() || active_tok.is_some(),
-        "Sign in as owner or enter an owner token first."
-    );
-    if let Some(tok) = active_tok {
-        builder = builder.bearer_auth(tok);
-    }
-    if let Some(owner_tok) = ram_owner {
-        builder = builder.header("X-Owner-Token", owner_tok);
-    }
+    let token = ram_owner.ok_or_else(|| anyhow::anyhow!("Enter a Workshop owner token first."))?;
+    builder = builder.header("X-Owner-Token", token);
     Ok(builder)
 }
 

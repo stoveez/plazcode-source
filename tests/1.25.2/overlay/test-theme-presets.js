@@ -204,7 +204,6 @@ const popupJs = fs.readFileSync(path.join(__dirname, "popup.js"), "utf8");
 const dockHtml = fs.readFileSync(path.join(__dirname, "agent/src/studio_dock.html"), "utf8");
 const prefsRs = fs.readFileSync(path.join(__dirname, "agent/src/preferences.rs"), "utf8");
 const dockRs = fs.readFileSync(path.join(__dirname, "agent/src/studio_dock.rs"), "utf8");
-const syncRs = fs.readFileSync(path.join(__dirname, "agent/src/account_sync.rs"), "utf8");
 
 for (const id of [...LEGACY, ...PRO]) {
   assert(desktop.includes(id), "desktop.html has " + id);
@@ -217,6 +216,5 @@ for (const id of [...LEGACY, ...PRO]) {
 assert(desktop.includes('id="nxPixelMode"') && desktop.includes('data-look="pixel"'));
 assert(desktop.includes('id="nxSignalRain"') && desktop.includes('data-look="rain"'));
 assert(desktop.includes('id="nxSignalRainCanvas"'));
-assert(syncRs.includes('"pixelMode"') && syncRs.includes('"signalRain"'));
 
 console.log("PASS Curated Pro Theme Presets (19 presets), Pixel Mode, and Signal Rain Backdrop (< 8 KB) verified across TS, desktop, dock, extension, and Rust.");

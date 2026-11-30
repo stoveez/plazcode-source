@@ -1926,5 +1926,15 @@
   "Ask a PlazCode owner to reset your password. When they approve it, PlazCode asks you for a new password on this computer.": "PlazCode के किसी मालिक से अपना पासवर्ड रीसेट करने को कहें। मंज़ूरी मिलने पर PlazCode इसी कंप्यूटर पर नया पासवर्ड माँगेगा।",
   "Note for the owner (optional)": "मालिक के लिए नोट (वैकल्पिक)",
   "For example your Discord name": "जैसे आपका Discord नाम",
-  "Send reset request": "अनुरोध भेजें"
+  "Send reset request": "अनुरोध भेजें",
+  "Profile": "प्रोफ़ाइल",
+  "Local profiles": "स्थानीय प्रोफ़ाइलें",
+  "Choose a profile": "प्रोफ़ाइल चुनें",
+  "Profile name": "प्रोफ़ाइल का नाम",
+  "Switch profile": "प्रोफ़ाइल बदलें",
+  "Settings, skills and memory are saved on this computer.": "सेटिंग्स, कौशल और मेमोरी इस कंप्यूटर पर सहेजी जाती हैं।",
+  "Saved on this computer": "इस कंप्यूटर पर सहेजा गया",
+  "Switching profiles stops current tools.": "प्रोफ़ाइल बदलने पर चल रहे टूल रुक जाते हैं।",
+  "The Workshop token clears when you lock, switch profiles, or quit PlazCode.": "लॉक करने, प्रोफ़ाइल बदलने या PlazCode बंद करने पर Workshop टोकन मिट जाता है।",
+  "Workshop Owner Token": "Workshop स्वामी टोकन"
 }

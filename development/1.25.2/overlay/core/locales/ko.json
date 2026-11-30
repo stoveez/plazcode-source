@@ -1926,5 +1926,15 @@
   "Ask a PlazCode owner to reset your password. When they approve it, PlazCode asks you for a new password on this computer.": "PlazCode 소유자에게 비밀번호 재설정을 요청하세요. 승인되면 이 컴퓨터에서 새 비밀번호를 물어봅니다.",
   "Note for the owner (optional)": "소유자에게 남길 메모(선택)",
   "For example your Discord name": "예: Discord 이름",
-  "Send reset request": "요청 보내기"
+  "Send reset request": "요청 보내기",
+  "Profile": "프로필",
+  "Local profiles": "로컬 프로필",
+  "Choose a profile": "프로필 선택",
+  "Profile name": "프로필 이름",
+  "Switch profile": "프로필 전환",
+  "Settings, skills and memory are saved on this computer.": "설정, 스킬, 메모리는 이 컴퓨터에 저장됩니다.",
+  "Saved on this computer": "이 컴퓨터에 저장됨",
+  "Switching profiles stops current tools.": "프로필을 전환하면 실행 중인 도구가 중지됩니다.",
+  "The Workshop token clears when you lock, switch profiles, or quit PlazCode.": "접근을 잠그거나 프로필을 전환하거나 PlazCode를 종료하면 Workshop 토큰이 삭제됩니다.",
+  "Workshop Owner Token": "Workshop 소유자 토큰"
 }

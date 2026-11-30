@@ -1926,5 +1926,15 @@
   "Ask a PlazCode owner to reset your password. When they approve it, PlazCode asks you for a new password on this computer.": null,
   "Note for the owner (optional)": null,
   "For example your Discord name": null,
-  "Send reset request": null
+  "Send reset request": null,
+  "Profile": null,
+  "Local profiles": null,
+  "Choose a profile": null,
+  "Profile name": null,
+  "Switch profile": null,
+  "Settings, skills and memory are saved on this computer.": null,
+  "Saved on this computer": null,
+  "Switching profiles stops current tools.": null,
+  "The Workshop token clears when you lock, switch profiles, or quit PlazCode.": null,
+  "Workshop Owner Token": null
 }

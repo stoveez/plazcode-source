@@ -91,9 +91,8 @@ mod power;
 mod provider_pacing;
 mod learning;
 mod profile_paths;
-mod accounts;
+mod profiles;
 mod profile_picture;
-mod account_sync;
 mod memory;
 mod templates;
 mod creations;
@@ -205,11 +204,10 @@ struct Payload { id: String, target: String, code: String, language: String, #[s
 #[derive(Clone)]
 struct AppState {
     pairing_key: Arc<String>,
-    accounts: Arc<accounts::Manager>,
-    profile_results:Arc<accounts::ResultRoutes>,
+    profiles: Arc<profiles::Manager>,
+    profile_results:Arc<profiles::ResultRoutes>,
     profile_switch:Arc<Mutex<()>>,
     profile_change:Arc<tokio::sync::watch::Sender<u64>>,
-    owner_account_token: Arc<RwLock<Option<String>>>,
     owner_workshop_token: Arc<RwLock<Option<String>>>,
     cancellation: Arc<cancellation::Hub>,
     roblox_queue: Arc<Mutex<VecDeque<Payload>>>,
@@ -248,11 +246,10 @@ impl AppState {
         let keep_awake = Arc::new(power::KeepAwake::new(preferences.snapshot().keep_awake));
         Self {
             pairing_key,
-            accounts: Arc::new(accounts::Manager::disabled()),
-            profile_results:Arc::new(accounts::ResultRoutes::default()),
+            profiles: Arc::new(profiles::Manager::disabled()),
+            profile_results:Arc::new(profiles::ResultRoutes::default()),
             profile_switch:Arc::new(Mutex::new(())),
             profile_change:Arc::new(tokio::sync::watch::channel(0).0),
-            owner_account_token: Arc::new(RwLock::new(None)),
             owner_workshop_token: Arc::new(RwLock::new(None)),
             cancellation: Arc::new(cancellation::Hub::default()),
             roblox_queue: Arc::new(Mutex::new(VecDeque::new())),
@@ -1220,7 +1217,6 @@ async fn start() -> anyhow::Result<()> {
     let start = std::time::Instant::now();
     let (result_tx, _) = broadcast::channel::<ExecResult>(128);
     if !args.headless {
-        updater::request_launch_update();
         if focus_existing(addr, pairing_key.as_str()).await {
             info!("existing same-version PlazCode instance found — requested its desktop window and exiting launcher process");
             return Ok(());
@@ -1233,7 +1229,10 @@ async fn start() -> anyhow::Result<()> {
     let listener = bind_required(addr, Duration::from_secs(8)).await?;
     let legacy_roblox = bind_required("127.0.0.1:17613".parse()?, Duration::from_secs(8)).await?;
     let legacy_local = bind_required("127.0.0.1:17615".parse()?, Duration::from_secs(8)).await?;
-    let accounts=Arc::new(accounts::Manager::load(args.headless)?);
+    let profiles = Arc::new(profiles::Manager::load(args.headless)?);
+    if !args.headless {
+        updater::request_launch_update();
+    }
     let ws_override = env_first(&["PLAZCODE_WORKSPACE_ROOT", "ROBLOXSCRIPT_WORKSPACE_ROOT"])
         .or_else(|| args.workspace.clone());
     let workspace = Arc::new(workspace::Workspace::new(ws_override.as_deref())?);
@@ -1260,8 +1259,7 @@ async fn start() -> anyhow::Result<()> {
         preferences.clone(),
         shared.clone(),
     );
-    state.accounts=accounts;
-    let sync_state=state.clone();tokio::spawn(async move{loop{tokio::time::sleep(Duration::from_secs(60)).await;let _lease=accounts::ACCESS.read().await;if sync_state.accounts.active().is_some(){if matches!(sync_state.accounts.heartbeat(env!("CARGO_PKG_VERSION"),false).await,Ok(false)){sync_state.profile_change.send_modify(|v|*v=v.wrapping_add(1));}else{let _=account_sync::run(&sync_state).await;}}}});
+    state.profiles = profiles;
     // 1.24.30: the Logs page shows when the desktop's "bridge connected" changed and why (last browser request,
     // open browser connections, last frame on them), so a "Desktop bridge disconnected" report can be traced.
     let watch_ui = state.ui.clone();
@@ -1285,7 +1283,7 @@ async fn start() -> anyhow::Result<()> {
     tokio::spawn(async move {
         while let Some(()) = restart_rx.recv().await {
             info!("status window requested MCP restart — resetting helper then re-ensuring");
-            let _lease=accounts::ACCESS.read().await;if rr_state.accounts.required()&&rr_state.accounts.active().is_none(){continue;}
+            let _lease=profiles::ACCESS.read().await;if rr_state.profiles.required()&&rr_state.profiles.active().is_none(){continue;}
             {
                 let mut mcp = rr_state.roblox_mcp.lock().await;
                 mcp.reset().await;
@@ -1376,8 +1374,8 @@ async fn run_server(state: AppState, addr: SocketAddr, start: std::time::Instant
     });
     let addon_state = state.clone();
     tokio::spawn(async move {
-        let _lease=accounts::ACCESS.read().await;
-        if !addon_state.accounts.required()||addon_state.accounts.active().is_some(){let _ = refresh_addons(&addon_state).await;}
+        let _lease=profiles::ACCESS.read().await;
+        if !addon_state.profiles.required()||addon_state.profiles.active().is_some(){let _ = refresh_addons(&addon_state).await;}
     });
     let autoconnect_state = state.clone();
     tokio::spawn(async move {
@@ -1386,9 +1384,9 @@ async fn run_server(state: AppState, addr: SocketAddr, start: std::time::Instant
         // Linux (owner, 2026-11-21): a helper that dies at once used to be started again every second for ever.
         let mut dead_streak: u32 = 0;
         loop {
-            if autoconnect_state.accounts.required()&&autoconnect_state.accounts.active().is_none(){tokio::time::sleep(Duration::from_millis(500)).await;continue;}
-            let lease=accounts::ACCESS.read().await;
-            if autoconnect_state.accounts.required()&&autoconnect_state.accounts.active().is_none(){continue;}
+            if autoconnect_state.profiles.required()&&autoconnect_state.profiles.active().is_none(){tokio::time::sleep(Duration::from_millis(500)).await;continue;}
+            let lease=profiles::ACCESS.read().await;
+            if autoconnect_state.profiles.required()&&autoconnect_state.profiles.active().is_none(){continue;}
             // Process discovery is advisory, including for the FIRST connection.
             // Start the helper at launch and retry discovery when Studio opens
             // later, even if the host cannot enumerate its process name.
@@ -1525,16 +1523,6 @@ async fn run_server(state: AppState, addr: SocketAddr, start: std::time::Instant
         .route("/api/owner/status", get(owner_status_handler))
         .route("/api/owner/unlock", post(owner_unlock_handler))
         .route("/api/owner/lock", post(owner_lock_handler))
-        .route("/api/owner/users", get(owner_users_handler))
-        .route("/api/owner/users/ban", post(owner_user_ban_handler))
-        .route("/api/owner/users/unban", post(owner_user_unban_handler))
-        .route("/api/owner/users/terminate", post(owner_user_terminate_handler))
-        .route("/api/owner/users/remove", post(owner_user_remove_handler))
-        .route("/api/owner/users/reset-password", post(owner_user_reset_password_handler))
-        .route("/api/owner/reset-requests", get(owner_reset_requests_handler))
-        .route("/api/owner/reset-requests/decide", post(owner_reset_decide_handler))
-        .route("/api/owner/grants", get(owner_grants_handler).post(owner_grant_add_handler))
-        .route("/api/owner/grants/revoke", post(owner_grant_revoke_handler))
         .route("/api/owner/workshop/skills", get(owner_workshop_skills_handler))
         .route("/api/owner/workshop/action", post(owner_workshop_action_handler))
         .route("/api/explorer", post(explorer::post).layer(axum::extract::DefaultBodyLimit::max(3 * 1024 * 1024)))
@@ -1659,12 +1647,12 @@ async fn connect_handler(State(state): State<AppState>, Json(req): Json<serde_js
     }))
 }
 async fn poll_handler(State(state): State<AppState>, Query(_q): Query<HashMap<String,String>>) -> axum::response::Response {
-    let epoch=state.accounts.active().map(|p|p.epoch);
+    let epoch=state.profiles.active().map(|p|p.epoch);
     let queue = &state.roblox_queue;
     for _ in 0..50 {
-        let guard=accounts::ACCESS.read().await;
-        if state.accounts.required()&&(epoch.is_none()||epoch!=state.accounts.active().map(|p|p.epoch)){return (axum::http::StatusCode::LOCKED,Json(serde_json::json!({"ok":false,"code":"profile_changed","error":"PlazCode profile changed."}))).into_response();}
-        { let mut guard = queue.lock().await; if let Some(mut p) = guard.pop_front() {if let Some(active)=state.accounts.active(){p.id=state.profile_results.issue(&active.epoch,&p.id);} return Json(serde_json::json!({"ok": true, "payload": p})).into_response(); } }
+        let guard=profiles::ACCESS.read().await;
+        if state.profiles.required()&&(epoch.is_none()||epoch!=state.profiles.active().map(|p|p.epoch)){return (axum::http::StatusCode::LOCKED,Json(serde_json::json!({"ok":false,"code":"profile_changed","error":"PlazCode profile changed."}))).into_response();}
+        { let mut guard = queue.lock().await; if let Some(mut p) = guard.pop_front() {if let Some(active)=state.profiles.active(){p.id=state.profile_results.issue(&active.epoch,&p.id);} return Json(serde_json::json!({"ok": true, "payload": p})).into_response(); } }
         drop(guard);tokio::time::sleep(Duration::from_millis(500)).await;
     }
     Json(serde_json::json!({"ok": true, "payload": null})).into_response()
@@ -1676,7 +1664,7 @@ async fn push_handler(State(state): State<AppState>, Json(req): Json<serde_json:
     Json(serde_json::json!({"ok": true, "queued": payload.id}))
 }
 async fn result_handler(State(state): State<AppState>, Json(mut res): Json<ExecResult>) -> axum::response::Response {
-    if state.accounts.required(){let Some(active)=state.accounts.active()else{return axum::http::StatusCode::LOCKED.into_response();};let Some(original)=state.profile_results.consume(&active.epoch,&res.id)else{return (axum::http::StatusCode::CONFLICT,Json(serde_json::json!({"ok":false,"error":"This result belongs to an earlier profile or command."}))).into_response();};res.id=original;}
+    if state.profiles.required(){let Some(active)=state.profiles.active()else{return axum::http::StatusCode::LOCKED.into_response();};let Some(original)=state.profile_results.consume(&active.epoch,&res.id)else{return (axum::http::StatusCode::CONFLICT,Json(serde_json::json!({"ok":false,"error":"This result belongs to an earlier profile or command."}))).into_response();};res.id=original;}
     let _ = state.result_tx.send(res);
     Json(serde_json::json!({"ok": true})).into_response()
 }
@@ -1863,7 +1851,7 @@ async fn checkpoint_handler(State(state): State<AppState>, Json(req): Json<serde
                     let id = id.to_owned();
                     let root = profile_paths::data_root();
                     tokio::spawn(async move {
-                        let _lease = accounts::ACCESS.read().await;
+                        let _lease = profiles::ACCESS.read().await;
                         if profile_paths::data_root() == root {
                             let _ = shared_learning::enqueue(&id, report).await;
                         }
@@ -2302,7 +2290,7 @@ async fn luau_after_edit(state:&AppState,id:&str,before:&serde_json::Value,after
         Err(_) if mode==Mode::Advisory=>{
             // Never slow the edit down: the result is added to this task's next tool result.
             tokio::spawn(async move{let verdict=match job.await{Ok(v)=>v,Err(_)=>luau_check::decide(&path,mode,Err("the Luau checker stopped unexpectedly".into()))};
-                let _lease=accounts::ACCESS.read().await;
+                let _lease=profiles::ACCESS.read().await;
                 if *cancellation.borrow_and_update() {return;}
                 let streak=luau_check::track(&task,&path,verdict.status);
                 luau_check::queue(&task,format!("\n\n[Luau check result for your earlier edit of {path}:]{}",luau_check::notice_for(&verdict,streak)));});
@@ -2347,9 +2335,9 @@ async fn profile_access(State(state):State<AppState>,request:axum::extract::Requ
     let path=request.uri().path();
     let control=matches!(path,"/"|"/api/status"|"/api/pair"|"/api/text-pack"|"/api/desktop/profiles"|"/api/desktop/profile-picture"|"/api/show"|"/api/shutdown"|"/api/desktop/update"|"/api/desktop/browser-action");
     if control{return next.run(request).await;}
-    let guard=accounts::ACCESS.read().await;
-    if state.accounts.required(){
-        let Some(active)=state.accounts.active()else{return(axum::http::StatusCode::LOCKED,Json(serde_json::json!({"ok":false,"code":"profile_required","error":"Open PlazCode, choose a profile and log in before using tools.","warning":state.accounts.warning()}))).into_response();};
+    let guard=profiles::ACCESS.read().await;
+    if state.profiles.required(){
+        let Some(active)=state.profiles.active()else{return(axum::http::StatusCode::LOCKED,Json(serde_json::json!({"ok":false,"code":"profile_required","error":"Open PlazCode and choose a profile before using tools."}))).into_response();};
         let expected=request.headers().get("x-plazcode-profile").and_then(|v|v.to_str().ok()).map(str::to_string)
             .or_else(||request.headers().get("sec-websocket-protocol").and_then(|v|v.to_str().ok()).and_then(|v|v.split(',').find_map(|part|part.trim().strip_prefix("plazcode-profile.").map(str::to_string))));
         let engine_callback=matches!(path,"/api/connect"|"/api/disconnect"|"/api/poll"|"/api/result");
@@ -2360,30 +2348,36 @@ async fn profile_access(State(state):State<AppState>,request:axum::extract::Requ
     if path=="/api/poll"{drop(guard);return next.run(request).await;}
     next.run(request).await
 }
-async fn profile_portal_handler(State(state):State<AppState>)->impl IntoResponse{Json(state.accounts.portal().await)}
+async fn profile_portal_handler(State(state):State<AppState>)->impl IntoResponse{Json(state.profiles.portal())}
 #[derive(Deserialize)] #[serde(deny_unknown_fields)] struct PictureQuery{id:String}
 #[derive(Deserialize)] #[serde(deny_unknown_fields)] struct PictureChange{picture:serde_json::Value}
 async fn profile_picture_get(State(state):State<AppState>,axum::extract::Query(query):axum::extract::Query<PictureQuery>)->axum::response::Response{
-    let _lease=accounts::ACCESS.read().await;
-    let mut response=profile_result(async{anyhow::ensure!(state.accounts.has_saved(&query.id).await,"Choose a saved profile");Ok(serde_json::json!({"picture":profile_picture::read(&query.id)?}))}.await);
+    let _lease=profiles::ACCESS.read().await;
+    let mut response=profile_result(async{anyhow::ensure!(state.profiles.has_saved(&query.id),"Choose a saved profile");Ok(serde_json::json!({"picture":profile_picture::read(&query.id)?}))}.await);
     response.headers_mut().insert(axum::http::header::CACHE_CONTROL,axum::http::HeaderValue::from_static("no-store"));response
 }
 async fn profile_picture_set(State(state):State<AppState>,headers:axum::http::HeaderMap,Json(change):Json<PictureChange>)->axum::response::Response{
-    let _lease=accounts::ACCESS.read().await;
-    let result=async{let active=state.accounts.active().ok_or_else(||anyhow::anyhow!("Sign in before changing your picture"))?;anyhow::ensure!(headers.get("x-plazcode-profile").and_then(|v|v.to_str().ok())==Some(active.epoch.as_str()),"The active profile changed. Reopen PlazCode.");profile_picture::set(&active.id,&change.picture)?;Ok(serde_json::json!({"picture":change.picture,"revision":profile_picture::revision(&active.id)}))}.await;
-    if result.is_ok(){let sync=state.clone();tokio::spawn(async move{let _lease=accounts::ACCESS.read().await;if sync.accounts.active().is_some(){let _=account_sync::run(&sync).await;}});}
+    let _lease=profiles::ACCESS.read().await;
+    let result=async{let active=state.profiles.active().ok_or_else(||anyhow::anyhow!("Open a profile before changing your picture"))?;anyhow::ensure!(headers.get("x-plazcode-profile").and_then(|v|v.to_str().ok())==Some(active.epoch.as_str()),"The active profile changed. Reopen PlazCode.");profile_picture::set(&active.id,&change.picture)?;Ok(serde_json::json!({"picture":change.picture,"revision":profile_picture::revision(&active.id)}))}.await;
     profile_result(result)
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ProfileAction {action:String,#[serde(default)]id:Option<String>,#[serde(default)]username:Option<String>,#[serde(default)]password:Option<String>,#[serde(default)]new_password:Option<String>,#[serde(default)]note:Option<String>}
-fn profile_result(result:anyhow::Result<serde_json::Value>)->axum::response::Response{
-    match result{Ok(value)=>Json(value).into_response(),Err(error)=>{
-        let (status,code)=error.downcast_ref::<accounts::AccountError>().map(|e|(e.status,e.code)).unwrap_or((400,"account_error"));
-        (axum::http::StatusCode::from_u16(status).unwrap_or(axum::http::StatusCode::BAD_REQUEST),Json(serde_json::json!({"ok":false,"code":code,"error":error.to_string()}))).into_response()
-    }}
+#[serde(tag = "action", rename_all = "kebab-case", deny_unknown_fields)]
+enum ProfileAction {
+    Switch { id: String },
+    Create { name: String },
+    UiMigrated,
 }
+
+fn profile_result(result: anyhow::Result<serde_json::Value>) -> axum::response::Response {
+    match result {
+        Ok(value) => Json(value).into_response(),
+        Err(error) => (axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"ok":false,"code":"profile_error","error":error.to_string()}))).into_response(),
+    }
+}
+
 async fn reset_profile_runtime(state:&AppState){
     workspace::stop_profile_jobs();
     luau_service::clear_profile().await;luau_check::clear_profile();
@@ -2409,54 +2403,49 @@ async fn reset_profile_runtime(state:&AppState){
     chat_history::clear_profile_cache();creations::clear_profile_cache();templates::clear_profile_cache().await;
     engram::clear_profile_cache().await;debug_report::clear_profile();
 }
-async fn profile_action_handler(State(state):State<AppState>,headers:axum::http::HeaderMap,Json(action):Json<ProfileAction>)->axum::response::Response{
-    let result=async{
-        let _transition=state.profile_switch.lock().await;
-        match action.action.as_str(){
-            "login"|"register"|"guest"|"reset-finish"=>{
-                anyhow::ensure!(state.accounts.active().is_none(),"Sign out before switching profiles.");
-                let candidate=if action.action=="guest"{None}else if action.action=="reset-finish"{Some(state.accounts.finish_reset(action.id.as_deref().unwrap_or(""),action.new_password.as_deref().unwrap_or("")).await?)}else if action.action=="login"&&action.new_password.is_some(){Some(state.accounts.complete_password_reset(action.id.as_deref(),action.username.as_deref().unwrap_or(""),action.password.as_deref().unwrap_or(""),action.new_password.as_deref().unwrap_or("")).await?)}else{Some(state.accounts.authenticate(action.id.as_deref(),action.username.as_deref().unwrap_or(""),action.password.as_deref().unwrap_or(""),action.action=="register").await?)};
-                state.accounts.begin_profile_mode();state.cancellation.cancel_all();
-                let _guard=accounts::ACCESS.write().await;
-                reset_profile_runtime(&state).await;
-                let entered=async{
-                    let active=if let Some(candidate)=candidate{state.accounts.commit(candidate).await?}else{state.accounts.enter_guest().await?};
-                    profile_paths::select(Some(profile_paths::profile_root(&active.id)?));blockbench::resync();figma::resync();
-                    state.preferences.select_path(profile_paths::settings_path())?;
-                    let _=account_sync::run(&state).await;
-                    if !active.guest && !active.offline {
-                        let hb_state = state.clone();
-                        tokio::spawn(async move { let _ = hb_state.accounts.heartbeat(env!("CARGO_PKG_VERSION"), false).await; });
-                    }
-                    let prefs=state.preferences.snapshot();state.workspace.set_full_access(prefs.perm_mode=="full");state.workspace.set_allowed_folders(&prefs.allowed_folders);state.workspace.set_compact_outputs(prefs.compact_outputs);
-                    state.profile_change.send_modify(|value|*value=value.wrapping_add(1));
-                    Ok::<_,anyhow::Error>(serde_json::json!({"ok":true,"profile":active,"preferences":prefs}))
-                }.await;
-                if entered.is_err(){state.accounts.lock();profile_paths::select(None);let _=state.preferences.select_path(profile_paths::settings_path());blockbench::resync();figma::resync();}
-                entered
-            },
-            "check-ban"=>{Ok(state.accounts.check_ban_status().await?)},
-            // Forgotten password: ask the owners, check the answer, or cancel (this computer only).
-            "reset-request"=>{Ok(serde_json::json!({"ok":true,"request":state.accounts.request_reset(action.username.as_deref().unwrap_or("").trim(),action.note.as_deref().unwrap_or("")).await?}))},
-            "reset-refresh"=>{Ok(serde_json::json!({"ok":true,"requests":state.accounts.refresh_reset_requests().await?}))},
-            "reset-cancel"=>{state.accounts.cancel_reset(action.id.as_deref().unwrap_or("")).await},
-            "remove"=>{state.accounts.remove(action.id.as_deref().unwrap_or("")).await?;Ok(serde_json::json!({"ok":true}))},
-            "logout"|"ui-migrated"|"sync"=>{
-                let active=state.accounts.active().ok_or_else(||anyhow::anyhow!("Choose a profile first."))?;
-                anyhow::ensure!(headers.get("x-plazcode-profile").and_then(|v|v.to_str().ok())==Some(active.epoch.as_str()),"The active profile changed. Reopen PlazCode.");
-                if action.action=="sync"{let _lease=accounts::ACCESS.read().await;account_sync::run(&state).await?;return Ok(serde_json::json!({"ok":true,"status":account_sync::status(&active.id)}));}
-                if action.action=="ui-migrated"{state.accounts.acknowledge_ui().await?;return Ok(serde_json::json!({"ok":true}));}
-                let _ = tokio::time::timeout(Duration::from_millis(1200), state.accounts.heartbeat(env!("CARGO_PKG_VERSION"), true)).await;
-                *state.owner_account_token.write().await = None;
-                *state.owner_workshop_token.write().await = None;
-                state.cancellation.cancel_all();let _guard=accounts::ACCESS.write().await;
-                reset_profile_runtime(&state).await;state.accounts.lock();profile_paths::select(None);state.preferences.select_path(profile_paths::settings_path())?;blockbench::resync();figma::resync();
-                state.workspace.set_full_access(false);state.workspace.set_allowed_folders(&[]);state.workspace.set_compact_outputs(true);
-                state.profile_change.send_modify(|value|*value=value.wrapping_add(1));
-                Ok(serde_json::json!({"ok":true}))
-            },
-            _=>anyhow::bail!("Unknown profile action.")
+async fn profile_action_handler(
+    State(state): State<AppState>, headers: axum::http::HeaderMap, Json(action): Json<ProfileAction>,
+) -> axum::response::Response {
+    let result = async {
+        let _transition = state.profile_switch.lock().await;
+        let current = state.profiles.active().ok_or_else(|| anyhow::anyhow!("Open PlazCode first."))?;
+        anyhow::ensure!(
+            headers.get("x-plazcode-profile").and_then(|value| value.to_str().ok()) == Some(current.epoch.as_str()),
+            "The active profile changed. Reopen PlazCode."
+        );
+        let id = match action {
+            ProfileAction::UiMigrated => {
+                state.profiles.acknowledge_ui(&current.id)?;
+                return Ok(serde_json::json!({"ok":true}));
+            }
+            ProfileAction::Switch { id } => id,
+            ProfileAction::Create { name } => state.profiles.create(&name)?,
+        };
+        if id == current.id {
+            return Ok(serde_json::json!({"ok":true,"profile":current}));
         }
+
+        let profiles = state.profiles.clone();
+        let next = tokio::task::spawn_blocking(move || profiles.prepare(&id)).await??;
+        let target = profile_paths::profile_root(&next.id)?;
+        state.profiles.remember(&next)?;
+        state.cancellation.cancel_all();
+        let _guard = profiles::ACCESS.write().await;
+        state.cancellation.cancel_all();
+        reset_profile_runtime(&state).await;
+        *state.owner_workshop_token.write().await = None;
+        state.preferences.select_path(target.join("plazcode-settings.json"))?;
+        profile_paths::select(Some(target));
+        state.profiles.activate(next.clone());
+        blockbench::resync();
+        figma::resync();
+
+        let prefs = state.preferences.snapshot();
+        state.workspace.set_full_access(prefs.perm_mode == "full");
+        state.workspace.set_allowed_folders(&prefs.allowed_folders);
+        state.workspace.set_compact_outputs(prefs.compact_outputs);
+        state.profile_change.send_modify(|value| *value = value.wrapping_add(1));
+        Ok(serde_json::json!({"ok":true,"profile":next}))
     }.await;
     profile_result(result)
 }
@@ -2546,20 +2535,14 @@ async fn desktop_state_handler(State(state): State<AppState>) -> impl IntoRespon
         "hotkeyError": state.ui.studio_dock.hotkey_error(),
         "browser_agent": state.ui.browser_agent_snapshot(),
         "telemetry": telemetry::snapshot(),
-        "profile":state.accounts.active(),
-        "is_owner":state.accounts.active().is_some_and(|p|p.is_owner),
-        "owner_reset_alert":state.accounts.owner_reset_alert(),
-        "owner_unlocked":state.owner_account_token.read().await.is_some()||state.owner_workshop_token.read().await.is_some(),
-        "account_warning":state.accounts.warning(),
-        "profile_picture_revision":state.accounts.active().and_then(|p|profile_picture::revision(&p.id)),
-        "account_sync":state.accounts.active().map(|p|account_sync::status(&p.id)),
+        "profile":state.profiles.active(),
+        "owner_unlocked":state.owner_workshop_token.read().await.is_some(),
+        "profile_picture_revision":state.profiles.active().and_then(|p|profile_picture::revision(&p.id)),
     }))
 }
 
 async fn is_owner_authorized(state: &AppState) -> bool {
-    state.accounts.active().is_some_and(|p| p.is_owner)
-        || state.owner_account_token.read().await.is_some()
-        || state.owner_workshop_token.read().await.is_some()
+    state.owner_workshop_token.read().await.is_some()
 }
 
 async fn desktop_preferences_handler(State(state): State<AppState>, Json(mut req): Json<serde_json::Value>) -> impl IntoResponse {
@@ -2806,327 +2789,34 @@ async fn show_handler(State(state): State<AppState>) -> impl IntoResponse {
 }
 
 async fn shutdown_handler(State(state): State<AppState>) -> impl IntoResponse {
-    let _ = tokio::time::timeout(Duration::from_millis(1200), state.accounts.heartbeat(env!("CARGO_PKG_VERSION"), true)).await;
     state.ui.request_quit();
     Json(serde_json::json!({"ok": true, "shutting_down": true}))
 }
 
-fn valid_account_id(id: &str) -> bool {
-    let trimmed = id.trim();
-    !trimmed.is_empty() && trimmed.len() <= 80 && trimmed.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-}
-
 async fn owner_status_handler(State(state): State<AppState>) -> impl IntoResponse {
-    let is_account_owner = state.accounts.active().is_some_and(|p| p.is_owner);
-    let ram_acct = state.owner_account_token.read().await.clone();
-    let ram_ws = state.owner_workshop_token.read().await.clone();
-    let prefs = state.preferences.snapshot();
-    let registry_configured = !workshop::effective_registry_url(&prefs.workshop_registry_url).is_empty();
-    let account_owner = if is_account_owner || ram_acct.is_some() {
-        true
-    } else {
-        false
-    };
-    let workshop_owner = if is_account_owner || ram_ws.is_some() {
-        true
-    } else {
-        false
-    };
-    Json(serde_json::json!({
-        "ok": true,
-        "is_owner": is_account_owner,
-        "account_owner": account_owner,
-        "workshop_owner": workshop_owner,
-        "unlocked": ram_acct.is_some() || ram_ws.is_some(),
-        "has_account_token": ram_acct.is_some(),
-        "has_workshop_token": ram_ws.is_some(),
-        "registry_configured": registry_configured
-    }))
+    let unlocked = state.owner_workshop_token.read().await.is_some();
+    let registry_configured = !workshop::effective_registry_url(&state.preferences.snapshot().workshop_registry_url).is_empty();
+    Json(serde_json::json!({"ok":true,"workshop_owner":unlocked,"unlocked":unlocked,"registry_configured":registry_configured}))
 }
 
 async fn owner_unlock_handler(State(state): State<AppState>, Json(req): Json<serde_json::Value>) -> impl IntoResponse {
-    let result: anyhow::Result<serde_json::Value> = async {
-        let acct_tok = req["account_token"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
-        let ws_tok = req["workshop_token"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
-        anyhow::ensure!(acct_tok.is_some() || ws_tok.is_some(), "Enter an account owner token or workshop owner token.");
-        if let Some(ref tok) = acct_tok {
-            state.accounts.owner_request(reqwest::Method::GET, "/v1/owner/status", None, Some(tok)).await?;
-        }
-        if let Some(ref tok) = ws_tok {
-            let ok = workshop::owner_check(&state, Some(tok)).await?;
-            anyhow::ensure!(ok, "Workshop owner token was rejected by the registry.");
-        }
-        if let Some(tok) = acct_tok {
-            *state.owner_account_token.write().await = Some(tok);
-        }
-        if let Some(tok) = ws_tok {
-            *state.owner_workshop_token.write().await = Some(tok);
-        }
-        let has_acct = state.owner_account_token.read().await.is_some();
-        let has_ws = state.owner_workshop_token.read().await.is_some();
-        Ok(serde_json::json!({"ok": true, "unlocked": has_acct || has_ws, "has_account_token": has_acct, "has_workshop_token": has_ws}))
+    let result = async {
+        let token = req["workshop_token"].as_str().map(str::trim).filter(|token| !token.is_empty())
+            .ok_or_else(|| anyhow::anyhow!("Enter a Workshop owner token."))?;
+        anyhow::ensure!(workshop::owner_check(&state, Some(token)).await?, "Workshop owner token was rejected by the registry.");
+        *state.owner_workshop_token.write().await = Some(token.into());
+        Ok::<_, anyhow::Error>(())
     }.await;
     match result {
-        Ok(v) => Json(v).into_response(),
-        Err(err) => {
-            let status = err.downcast_ref::<accounts::AccountError>().map(|e| axum::http::StatusCode::from_u16(e.status).unwrap_or(axum::http::StatusCode::FORBIDDEN)).unwrap_or(axum::http::StatusCode::FORBIDDEN);
-            (status, Json(serde_json::json!({"ok": false, "error": err.to_string()}))).into_response()
-        }
+        Ok(()) => Json(serde_json::json!({"ok":true,"unlocked":true})).into_response(),
+        Err(error) => (axum::http::StatusCode::FORBIDDEN,
+            Json(serde_json::json!({"ok":false,"error":error.to_string()}))).into_response(),
     }
 }
 
 async fn owner_lock_handler(State(state): State<AppState>) -> impl IntoResponse {
-    *state.owner_account_token.write().await = None;
     *state.owner_workshop_token.write().await = None;
-    Json(serde_json::json!({"ok": true, "unlocked": false}))
-}
-
-async fn owner_users_handler(State(state): State<AppState>, Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let result: anyhow::Result<serde_json::Value> = async {
-        let mut url = reqwest::Url::parse("https://placeholder.invalid/v1/owner/users")?;
-        {
-            let mut qp = url.query_pairs_mut();
-            if let Some(q) = params.get("q").map(String::as_str).map(str::trim).filter(|s| !s.is_empty()) {
-                qp.append_pair("q", q);
-            }
-            if let Some(uid) = params.get("user_id").map(String::as_str).map(str::trim).filter(|s| !s.is_empty()) {
-                qp.append_pair("user_id", uid);
-            }
-            if let Some(f) = params.get("filter").map(String::as_str).map(str::trim).filter(|s| !s.is_empty()) {
-                qp.append_pair("filter", f);
-            }
-        }
-        let path = match url.query() {
-            Some(qs) if !qs.is_empty() => format!("/v1/owner/users?{qs}"),
-            _ => "/v1/owner/users".to_string(),
-        };
-        let tok = state.owner_account_token.read().await.clone();
-        state.accounts.owner_request(reqwest::Method::GET, &path, None, tok.as_deref()).await
-    }.await;
-    match result {
-        Ok(v) => Json(v).into_response(),
-        Err(err) => {
-            let status = err.downcast_ref::<accounts::AccountError>().map(|e| axum::http::StatusCode::from_u16(e.status).unwrap_or(axum::http::StatusCode::BAD_REQUEST)).unwrap_or(axum::http::StatusCode::BAD_REQUEST);
-            (status, Json(serde_json::json!({"ok": false, "error": err.to_string()}))).into_response()
-        }
-    }
-}
-
-async fn sync_workshop_author_moderation(state: &AppState, action: &str, primary_id: &str, username: &str, reason: Option<&str>, affected_ids: Option<&Vec<serde_json::Value>>) -> serde_json::Value {
-    let mut keys: Vec<String> = Vec::new();
-    if let Some(arr) = affected_ids {
-        for v in arr {
-            if let Some(id) = v.as_str().map(str::trim).filter(|s| !s.is_empty()) {
-                if !keys.iter().any(|k| k == id) {
-                    keys.push(id.to_string());
-                }
-            }
-        }
-    }
-    if !primary_id.is_empty() && !keys.iter().any(|k| k == primary_id) {
-        keys.push(primary_id.to_string());
-    }
-    let mut last = serde_json::json!({"ok": true});
-    for key_id in keys {
-        let mut payload = serde_json::json!({
-            "author": username,
-            "author_key": format!("acct:{key_id}")
-        });
-        if let Some(r) = reason {
-            payload["reason"] = serde_json::json!(r);
-        }
-        last = match workshop::owner_action(state, action, payload).await {
-            Ok(v) => v,
-            Err(e) => serde_json::json!({"ok": false, "error": e.to_string()}),
-        };
-    }
-    last
-}
-
-async fn owner_user_ban_handler(State(state): State<AppState>, Json(req): Json<serde_json::Value>) -> impl IntoResponse {
-    let result: anyhow::Result<serde_json::Value> = async {
-        let id = req["id"].as_str().map(str::trim).unwrap_or("");
-        anyhow::ensure!(valid_account_id(id), "Valid user id is required.");
-        let reason = req["reason"].as_str().unwrap_or("Banned by owner.").trim();
-        let username = req["username"].as_str().map(str::trim).unwrap_or("");
-        let remove_ws = req["remove_workshop_skills"].as_bool() == Some(true);
-        let tok = state.owner_account_token.read().await.clone();
-        let mut res = state.accounts.owner_request(
-            reqwest::Method::POST,
-            &format!("/v1/owner/users/{id}/ban"),
-            Some(serde_json::json!({"reason": reason})),
-            tok.as_deref(),
-        ).await?;
-        if remove_ws && !username.is_empty() && !workshop::effective_registry_url(&state.preferences.snapshot().workshop_registry_url).is_empty() {
-            let affected = res["affected_ids"].as_array().cloned();
-            res["workshop_result"] = sync_workshop_author_moderation(&state, "ban", id, username, Some(reason), affected.as_ref()).await;
-        }
-        Ok(res)
-    }.await;
-    match result {
-        Ok(v) => Json(v).into_response(),
-        Err(err) => (axum::http::StatusCode::BAD_REQUEST, Json(serde_json::json!({"ok": false, "error": err.to_string()}))).into_response(),
-    }
-}
-
-async fn owner_user_unban_handler(State(state): State<AppState>, Json(req): Json<serde_json::Value>) -> impl IntoResponse {
-    let result: anyhow::Result<serde_json::Value> = async {
-        let id = req["id"].as_str().map(str::trim).unwrap_or("");
-        anyhow::ensure!(valid_account_id(id), "Valid user id is required.");
-        let username = req["username"].as_str().map(str::trim).unwrap_or("");
-        let unban_ws = req["unban_workshop"].as_bool() == Some(true);
-        let tok = state.owner_account_token.read().await.clone();
-        let mut res = state.accounts.owner_request(
-            reqwest::Method::POST,
-            &format!("/v1/owner/users/{id}/unban"),
-            Some(serde_json::json!({})),
-            tok.as_deref(),
-        ).await?;
-        if unban_ws && !username.is_empty() && !workshop::effective_registry_url(&state.preferences.snapshot().workshop_registry_url).is_empty() {
-            let affected = res["affected_ids"].as_array().cloned();
-            res["workshop_result"] = sync_workshop_author_moderation(&state, "unban", id, username, None, affected.as_ref()).await;
-        }
-        Ok(res)
-    }.await;
-    match result {
-        Ok(v) => Json(v).into_response(),
-        Err(err) => (axum::http::StatusCode::BAD_REQUEST, Json(serde_json::json!({"ok": false, "error": err.to_string()}))).into_response(),
-    }
-}
-
-async fn owner_user_terminate_handler(State(state): State<AppState>, Json(req): Json<serde_json::Value>) -> impl IntoResponse {
-    let result: anyhow::Result<serde_json::Value> = async {
-        let id = req["id"].as_str().map(str::trim).unwrap_or("");
-        anyhow::ensure!(valid_account_id(id), "Valid user id is required.");
-        let reason = req["reason"].as_str().unwrap_or("Permanently terminated by owner.").trim();
-        let username = req["username"].as_str().map(str::trim).unwrap_or("");
-        let remove_ws = req["remove_workshop_skills"].as_bool() == Some(true);
-        let tok = state.owner_account_token.read().await.clone();
-        let mut res = state.accounts.owner_request(
-            reqwest::Method::POST,
-            &format!("/v1/owner/users/{id}/terminate"),
-            Some(serde_json::json!({"reason": reason})),
-            tok.as_deref(),
-        ).await?;
-        if remove_ws && !username.is_empty() && !workshop::effective_registry_url(&state.preferences.snapshot().workshop_registry_url).is_empty() {
-            let affected = res["affected_ids"].as_array().cloned();
-            res["workshop_result"] = sync_workshop_author_moderation(&state, "ban", id, username, Some(reason), affected.as_ref()).await;
-        }
-        Ok(res)
-    }.await;
-    match result {
-        Ok(v) => Json(v).into_response(),
-        Err(err) => (axum::http::StatusCode::BAD_REQUEST, Json(serde_json::json!({"ok": false, "error": err.to_string()}))).into_response(),
-    }
-}
-
-async fn owner_user_remove_handler(State(state): State<AppState>, Json(req): Json<serde_json::Value>) -> impl IntoResponse {
-    let result: anyhow::Result<serde_json::Value> = async {
-        let id = req["id"].as_str().map(str::trim).unwrap_or("");
-        anyhow::ensure!(valid_account_id(id), "Valid user id is required.");
-        let username = req["username"].as_str().map(str::trim).unwrap_or("");
-        let remove_ws = req["remove_workshop_skills"].as_bool() == Some(true);
-        let tok = state.owner_account_token.read().await.clone();
-        let mut res = state.accounts.owner_request(
-            reqwest::Method::DELETE,
-            &format!("/v1/owner/users/{id}"),
-            None,
-            tok.as_deref(),
-        ).await?;
-        if remove_ws && !username.is_empty() && !workshop::effective_registry_url(&state.preferences.snapshot().workshop_registry_url).is_empty() {
-            let ws_res = workshop::owner_action(&state, "ban", serde_json::json!({
-                "author": username,
-                "author_key": format!("acct:{id}"),
-                "reason": "Account removed by owner."
-            })).await;
-            res["workshop_result"] = match ws_res {
-                Ok(v) => v,
-                Err(e) => serde_json::json!({"ok": false, "error": e.to_string()}),
-            };
-        }
-        Ok(res)
-    }.await;
-    match result {
-        Ok(v) => Json(v).into_response(),
-        Err(err) => (axum::http::StatusCode::BAD_REQUEST, Json(serde_json::json!({"ok": false, "error": err.to_string()}))).into_response(),
-    }
-}
-
-// Owner help for a locked-out user: the account service returns a one-time
-// temporary password (24 hours) that the owner passes on to that person.
-async fn owner_user_reset_password_handler(State(state): State<AppState>, Json(req): Json<serde_json::Value>) -> impl IntoResponse {
-    let result: anyhow::Result<serde_json::Value> = async {
-        let id = req["id"].as_str().map(str::trim).unwrap_or("");
-        anyhow::ensure!(valid_account_id(id), "Valid user id is required.");
-        let tok = state.owner_account_token.read().await.clone();
-        state.accounts.owner_request(reqwest::Method::POST, &format!("/v1/owner/users/{id}/reset-password"), Some(serde_json::json!({})), tok.as_deref()).await
-    }.await;
-    match result {
-        Ok(v) => Json(v).into_response(),
-        Err(err) => (axum::http::StatusCode::BAD_REQUEST, Json(serde_json::json!({"ok": false, "error": err.to_string()}))).into_response(),
-    }
-}
-
-// Password reset requests from users who forgot their password: owners list them
-// and approve or deny each one.
-async fn owner_reset_requests_handler(State(state): State<AppState>) -> impl IntoResponse {
-    let tok = state.owner_account_token.read().await.clone();
-    match state.accounts.owner_request(reqwest::Method::GET, "/v1/owner/reset-requests", None, tok.as_deref()).await {
-        Ok(v) => Json(v).into_response(),
-        Err(err) => (axum::http::StatusCode::BAD_REQUEST, Json(serde_json::json!({"ok": false, "error": err.to_string()}))).into_response(),
-    }
-}
-async fn owner_reset_decide_handler(State(state): State<AppState>, Json(req): Json<serde_json::Value>) -> impl IntoResponse {
-    let result: anyhow::Result<serde_json::Value> = async {
-        let id = req["id"].as_str().map(str::trim).unwrap_or("");
-        anyhow::ensure!(id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()), "Valid reset request id is required.");
-        let decision = match req["decision"].as_str() { Some("approve") => "approve", Some("deny") => "deny", _ => anyhow::bail!("Choose approve or deny.") };
-        let reason = req["reason"].as_str().unwrap_or("").trim();
-        let tok = state.owner_account_token.read().await.clone();
-        state.accounts.owner_request(reqwest::Method::POST, &format!("/v1/owner/reset-requests/{id}/{decision}"), Some(serde_json::json!({"reason": reason})), tok.as_deref()).await
-    }.await;
-    match result {
-        Ok(v) => Json(v).into_response(),
-        Err(err) => (axum::http::StatusCode::BAD_REQUEST, Json(serde_json::json!({"ok": false, "error": err.to_string()}))).into_response(),
-    }
-}
-
-async fn owner_grants_handler(State(state): State<AppState>) -> impl IntoResponse {
-    let tok = state.owner_account_token.read().await.clone();
-    match state.accounts.owner_request(reqwest::Method::GET, "/v1/owner/grants", None, tok.as_deref()).await {
-        Ok(v) => Json(v).into_response(),
-        Err(err) => {
-            let status = err.downcast_ref::<accounts::AccountError>().map(|e| axum::http::StatusCode::from_u16(e.status).unwrap_or(axum::http::StatusCode::BAD_REQUEST)).unwrap_or(axum::http::StatusCode::BAD_REQUEST);
-            (status, Json(serde_json::json!({"ok": false, "error": err.to_string()}))).into_response()
-        }
-    }
-}
-
-async fn owner_grant_add_handler(State(state): State<AppState>, Json(req): Json<serde_json::Value>) -> impl IntoResponse {
-    let target = req["target"].as_str().or_else(|| req["user_id"].as_str()).or_else(|| req["username"].as_str()).map(str::trim).unwrap_or("");
-    let tok = state.owner_account_token.read().await.clone();
-    match state.accounts.owner_request(reqwest::Method::POST, "/v1/owner/grants", Some(serde_json::json!({"target": target})), tok.as_deref()).await {
-        Ok(v) => Json(v).into_response(),
-        Err(err) => {
-            let status = err.downcast_ref::<accounts::AccountError>().map(|e| axum::http::StatusCode::from_u16(e.status).unwrap_or(axum::http::StatusCode::BAD_REQUEST)).unwrap_or(axum::http::StatusCode::BAD_REQUEST);
-            (status, Json(serde_json::json!({"ok": false, "error": err.to_string()}))).into_response()
-        }
-    }
-}
-
-async fn owner_grant_revoke_handler(State(state): State<AppState>, Json(req): Json<serde_json::Value>) -> impl IntoResponse {
-    let body = serde_json::json!({
-        "target_key": req["target_key"].as_str().unwrap_or(""),
-        "target": req["target"].as_str().or_else(|| req["user_id"].as_str()).or_else(|| req["username"].as_str()).unwrap_or("")
-    });
-    let tok = state.owner_account_token.read().await.clone();
-    match state.accounts.owner_request(reqwest::Method::POST, "/v1/owner/grants/revoke", Some(body), tok.as_deref()).await {
-        Ok(v) => Json(v).into_response(),
-        Err(err) => {
-            let status = err.downcast_ref::<accounts::AccountError>().map(|e| axum::http::StatusCode::from_u16(e.status).unwrap_or(axum::http::StatusCode::BAD_REQUEST)).unwrap_or(axum::http::StatusCode::BAD_REQUEST);
-            (status, Json(serde_json::json!({"ok": false, "error": err.to_string()}))).into_response()
-        }
-    }
+    Json(serde_json::json!({"ok":true,"unlocked":false}))
 }
 
 async fn owner_workshop_skills_handler(State(state): State<AppState>, Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
@@ -3151,7 +2841,7 @@ async fn preferences_get_handler(State(state): State<AppState>) -> impl IntoResp
     state.ui.mark_extension_seen();
     // wire_value() includes "_plazcodePersisted", "_plazcodeSaved", "_plazcodeEpoch", "_plazcodeRev", and per-key timestamps.
     let mut value = state.preferences.wire_value();
-    if let Some(profile)=state.accounts.active(){value["_plazcodeProfile"]=serde_json::to_value(profile).unwrap_or_default();}
+    if let Some(profile)=state.profiles.active(){value["_plazcodeProfile"]=serde_json::to_value(profile).unwrap_or_default();}
     Json(value)
 }
 
@@ -3374,9 +3064,9 @@ async fn connections_setup_handler(State(state): State<AppState>, Json(request):
             }
             if after != connections::After::Nothing {
                 let refresh_state = state.clone();
-                let expected=state.accounts.active().map(|p|p.epoch);
+                let expected=state.profiles.active().map(|p|p.epoch);
                 tokio::spawn(async move {
-                    let _lease=accounts::ACCESS.read().await;if refresh_state.accounts.required()&&(expected.is_none()||expected!=refresh_state.accounts.active().map(|p|p.epoch)){return;}
+                    let _lease=profiles::ACCESS.read().await;if refresh_state.profiles.required()&&(expected.is_none()||expected!=refresh_state.profiles.active().map(|p|p.epoch)){return;}
                     let _ = refresh_addons(&refresh_state).await;
                 });
             }
@@ -3395,9 +3085,9 @@ async fn mcp_toggle_handler(State(state): State<AppState>, Json(req): Json<McpTo
             // list_tools syncs only changed configuration without restarting peers.
             // Return before waiting on slow server startup or the manager lock.
             let refresh_state = state.clone();
-            let expected=state.accounts.active().map(|p|p.epoch);
+            let expected=state.profiles.active().map(|p|p.epoch);
             tokio::spawn(async move {
-                let _lease=accounts::ACCESS.read().await;if refresh_state.accounts.required()&&(expected.is_none()||expected!=refresh_state.accounts.active().map(|p|p.epoch)){return;}
+                let _lease=profiles::ACCESS.read().await;if refresh_state.profiles.required()&&(expected.is_none()||expected!=refresh_state.profiles.active().map(|p|p.epoch)){return;}
                 let _ = refresh_addons(&refresh_state).await;
             });
             Json(serde_json::json!({"ok": true, "id": req.id, "enabled": req.enabled})).into_response()
@@ -3723,14 +3413,13 @@ async fn mcp_rpc_handler(State(state): State<AppState>, Json(req): Json<serde_js
 
 async fn status_handler(State(state): State<AppState>) -> impl IntoResponse {
     state.ui.mark_extension_seen();
-    if state.accounts.required()&&state.accounts.active().is_none(){return Json(serde_json::json!({"version":env!("CARGO_PKG_VERSION"),"accounts_enabled":true,"profile_required":true,"profile":null}));}
+    if state.profiles.required()&&state.profiles.active().is_none(){return Json(serde_json::json!({"version":env!("CARGO_PKG_VERSION"),"accounts_enabled":true,"profile_required":true,"profile":null}));}
     Json(serde_json::json!({
         "version": env!("CARGO_PKG_VERSION"),
-        "accounts_enabled":state.accounts.required(),
-        "profile_required":state.accounts.required()&&state.accounts.active().is_none(),
-        "profile":state.accounts.active(),
-        "profile_picture_revision":state.accounts.active().and_then(|p|profile_picture::revision(&p.id)),
-        "account_sync":state.accounts.active().map(|p|account_sync::status(&p.id)),
+        "accounts_enabled":state.profiles.required(),
+        "profile_required":state.profiles.required()&&state.profiles.active().is_none(),
+        "profile":state.profiles.active(),
+        "profile_picture_revision":state.profiles.active().and_then(|p|profile_picture::revision(&p.id)),
         "blender_connected": blender::connected(),
         "blockbench": blockbench::status(),
         "desktop_control": desktop_control::status(),
@@ -3967,9 +3656,9 @@ pub(crate) async fn addon_snapshot(state: &AppState) -> Vec<serde_json::Value> {
         return cached(state);
     }
     let refresh_state = state.clone();
-    let expected=state.accounts.active().map(|p|p.epoch);
+    let expected=state.profiles.active().map(|p|p.epoch);
     let task = tokio::spawn(async move {
-        let _lease=accounts::ACCESS.read().await;if refresh_state.accounts.required()&&(expected.is_none()||expected!=refresh_state.accounts.active().map(|p|p.epoch)){refresh_state.addon_refreshing.store(false,Ordering::Release);return Vec::new();}
+        let _lease=profiles::ACCESS.read().await;if refresh_state.profiles.required()&&(expected.is_none()||expected!=refresh_state.profiles.active().map(|p|p.epoch)){refresh_state.addon_refreshing.store(false,Ordering::Release);return Vec::new();}
         let tools = refresh_addons(&refresh_state).await;
         refresh_state.addon_refreshing.store(false, Ordering::Release);
         tools
@@ -4011,15 +3700,15 @@ async fn roblox_tool(state: &AppState, name: &str, args: serde_json::Value) -> a
 }
 
 async fn handle_ws(socket: axum::extract::ws::WebSocket, state: AppState) {
-    let epoch=state.accounts.active().map(|p|p.epoch);
+    let epoch=state.profiles.active().map(|p|p.epoch);
     let mut changed=state.profile_change.subscribe();
     let (mut send, mut recv) = socket.split();
     let mut rx = state.result_tx.subscribe();
     let socket_state=state.clone();let send_epoch=epoch.clone();
     let mut send_changed=state.profile_change.subscribe();
-    let send_task = tokio::spawn(async move { while let Ok(res) = tokio::select!{v=rx.recv()=>v,_=send_changed.changed()=>Err(broadcast::error::RecvError::Closed)} { let _lease=accounts::ACCESS.read().await;if socket_state.accounts.required()&&(send_epoch.is_none()||send_epoch!=socket_state.accounts.active().map(|p|p.epoch)){break;}let txt = serde_json::to_string(&res).unwrap_or_default(); if send.send(axum::extract::ws::Message::Text(txt)).await.is_err() { break; } } });
+    let send_task = tokio::spawn(async move { while let Ok(res) = tokio::select!{v=rx.recv()=>v,_=send_changed.changed()=>Err(broadcast::error::RecvError::Closed)} { let _lease=profiles::ACCESS.read().await;if socket_state.profiles.required()&&(send_epoch.is_none()||send_epoch!=socket_state.profiles.active().map(|p|p.epoch)){break;}let txt = serde_json::to_string(&res).unwrap_or_default(); if send.send(axum::extract::ws::Message::Text(txt)).await.is_err() { break; } } });
     while let Some(Ok(msg)) = tokio::select!{value=recv.next()=>value,_=changed.changed()=>None} {
-        let _lease=accounts::ACCESS.read().await;if state.accounts.required()&&(epoch.is_none()||epoch!=state.accounts.active().map(|p|p.epoch)){break;}
+        let _lease=profiles::ACCESS.read().await;if state.profiles.required()&&(epoch.is_none()||epoch!=state.profiles.active().map(|p|p.epoch)){break;}
         if let axum::extract::ws::Message::Text(txt) = msg {
             if let Ok(val) = serde_json::from_str::<serde_json::Value>(&txt) {
                 if val.get("code").is_some() {
@@ -4044,7 +3733,7 @@ async fn run_legacy_ws(state: AppState, listener: tokio::net::TcpListener, engin
         let eng = engine.to_string();
         tokio::spawn(async move {
             let key = state.pairing_key.clone();
-            let account_required=state.accounts.required();let expected_epoch=state.accounts.active().map(|p|p.epoch);
+            let account_required=state.profiles.required();let expected_epoch=state.profiles.active().map(|p|p.epoch);
             let handshake = tokio_tungstenite::accept_hdr_async(stream, move |request: &tokio_tungstenite::tungstenite::handshake::server::Request, mut response: tokio_tungstenite::tungstenite::handshake::server::Response| {
                 let supplied=request.headers().get("sec-websocket-protocol").and_then(|v|v.to_str().ok()).and_then(|v|v.split(',').map(str::trim).find_map(|p|p.strip_prefix("plazcode-profile.")));
                 if !security::authorized(request.headers(), &key)||(account_required&&(expected_epoch.is_none()||supplied!=expected_epoch.as_deref())) {
@@ -4062,8 +3751,8 @@ async fn run_legacy_ws(state: AppState, listener: tokio::net::TcpListener, engin
 }
 
 async fn handle_legacy_ws(ws_stream: tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>, state: AppState, engine: String) {
-    let epoch=state.accounts.active().map(|p|p.epoch);let mut changed=state.profile_change.subscribe();
-    if state.accounts.required()&&epoch.is_none(){return;}
+    let epoch=state.profiles.active().map(|p|p.epoch);let mut changed=state.profile_change.subscribe();
+    if state.profiles.required()&&epoch.is_none(){return;}
     static NEXT_CLIENT: AtomicUsize = AtomicUsize::new(1);
     let client_key = format!("ext-{engine}-{}", NEXT_CLIENT.fetch_add(1,Ordering::Relaxed));
     if engine == "local" {
@@ -4085,8 +3774,8 @@ async fn handle_legacy_ws(ws_stream: tokio_tungstenite::WebSocketStream<tokio::n
         loop {
             match desktop_rx.recv().await {
                 Ok(event) => {
-                    let _lease = accounts::ACCESS.read().await;
-                    if event_state.accounts.required() && (event_epoch.is_none() || event_epoch != event_state.accounts.active().map(|p| p.epoch)) { break; }
+                    let _lease = profiles::ACCESS.read().await;
+                    if event_state.profiles.required() && (event_epoch.is_none() || event_epoch != event_state.profiles.active().map(|p| p.epoch)) { break; }
                     if let Err(err) = desktop_tx.send(event.to_string()) {
                         tracing::warn!("legacy WS desktop_forwarder outbound channel closed: {err}");
                         break;
@@ -4094,8 +3783,8 @@ async fn handle_legacy_ws(ws_stream: tokio_tungstenite::WebSocketStream<tokio::n
                 }
                 Err(broadcast::error::RecvError::Lagged(skipped)) => {
                     tracing::warn!("legacy WS desktop_forwarder lagged by {skipped} event(s); resyncing snapshot");
-                    let _lease = accounts::ACCESS.read().await;
-                    if event_state.accounts.required() && (event_epoch.is_none() || event_epoch != event_state.accounts.active().map(|p| p.epoch)) { break; }
+                    let _lease = profiles::ACCESS.read().await;
+                    if event_state.profiles.required() && (event_epoch.is_none() || event_epoch != event_state.profiles.active().map(|p| p.epoch)) { break; }
                     if let Err(err) = desktop_tx.send(desktop_preferences_event(&event_state).to_string()) {
                         tracing::warn!("legacy WS desktop_forwarder outbound channel closed during preferences resync: {err}");
                         break;
@@ -4142,7 +3831,7 @@ async fn handle_legacy_ws(ws_stream: tokio_tungstenite::WebSocketStream<tokio::n
     let intro_tx = out_tx.clone();
     let intro_epoch=epoch.clone();
     let intro_task = tokio::spawn(async move {
-    let _lease=accounts::ACCESS.read().await;if intro_state.accounts.required()&&(intro_epoch.is_none()||intro_epoch!=intro_state.accounts.active().map(|p|p.epoch)){return;}
+    let _lease=profiles::ACCESS.read().await;if intro_state.profiles.required()&&(intro_epoch.is_none()||intro_epoch!=intro_state.profiles.active().map(|p|p.epoch)){return;}
     let state = intro_state;
     let engine = intro_engine;
     let intro = tokio::time::timeout(Duration::from_secs(8), async {
@@ -4201,7 +3890,7 @@ async fn handle_legacy_ws(ws_stream: tokio_tungstenite::WebSocketStream<tokio::n
             };
             break;
         }
-        let _lease=accounts::ACCESS.read().await;if state.accounts.required()&&(epoch.is_none()||epoch!=state.accounts.active().map(|p|p.epoch)){end_reason="the PlazCode profile is no longer active".into();break;}
+        let _lease=profiles::ACCESS.read().await;if state.profiles.required()&&(epoch.is_none()||epoch!=state.profiles.active().map(|p|p.epoch)){end_reason="the PlazCode profile is no longer active".into();break;}
         if let tokio_tungstenite::tungstenite::Message::Text(txt) = msg {
             if let Ok(val) = serde_json::from_str::<serde_json::Value>(&txt) {
                 let typ = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
@@ -4347,7 +4036,7 @@ async fn handle_legacy_ws(ws_stream: tokio_tungstenite::WebSocketStream<tokio::n
                         let task_epoch=epoch.clone();
                         let tool_name_for_panic = name.clone();
                         let inner = tokio::spawn(async move {
-                            let _lease=accounts::ACCESS.read().await;if state2.accounts.required()&&(task_epoch.is_none()||task_epoch!=state2.accounts.active().map(|p|p.epoch)){return;}
+                            let _lease=profiles::ACCESS.read().await;if state2.profiles.required()&&(task_epoch.is_none()||task_epoch!=state2.profiles.active().map(|p|p.epoch)){return;}
                             let args_bytes = args.to_string().len();
                             let (outcome, succeeded) = guarded_tool_observed(&state2, &eng, &checkpoint_id, &name, args, budget, confirmed).await;
                             let out_bytes = match &outcome {

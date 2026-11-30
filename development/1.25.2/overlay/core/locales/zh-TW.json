@@ -1926,5 +1926,15 @@
   "Ask a PlazCode owner to reset your password. When they approve it, PlazCode asks you for a new password on this computer.": "請 PlazCode 擁有者重設你的密碼。核准後，PlazCode 會在這台電腦上請你設定新密碼。",
   "Note for the owner (optional)": "給擁有者的留言（選填）",
   "For example your Discord name": "例如你的 Discord 名稱",
-  "Send reset request": "送出申請"
+  "Send reset request": "送出申請",
+  "Profile": "個人檔案",
+  "Local profiles": "本機個人檔案",
+  "Choose a profile": "選擇個人檔案",
+  "Profile name": "個人檔案名稱",
+  "Switch profile": "切換個人檔案",
+  "Settings, skills and memory are saved on this computer.": "設定、技能和記憶會儲存在這台電腦上。",
+  "Saved on this computer": "已儲存在這台電腦上",
+  "Switching profiles stops current tools.": "切換個人檔案會停止目前執行的工具。",
+  "The Workshop token clears when you lock, switch profiles, or quit PlazCode.": "鎖定存取權、切換個人檔案或結束 PlazCode 時，Workshop 權杖會被清除。",
+  "Workshop Owner Token": "Workshop 管理員權杖"
 }

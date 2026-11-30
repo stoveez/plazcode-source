@@ -1926,5 +1926,15 @@
   "Ask a PlazCode owner to reset your password. When they approve it, PlazCode asks you for a new password on this computer.": "Peça a um proprietário do PlazCode para redefinir sua senha. Depois da aprovação, o PlazCode pedirá uma nova senha neste computador.",
   "Note for the owner (optional)": "Nota para o proprietário (opcional)",
   "For example your Discord name": "Por exemplo, seu nome no Discord",
-  "Send reset request": "Enviar solicitação"
+  "Send reset request": "Enviar solicitação",
+  "Profile": "Perfil",
+  "Local profiles": "Perfis locais",
+  "Choose a profile": "Escolha um perfil",
+  "Profile name": "Nome do perfil",
+  "Switch profile": "Trocar de perfil",
+  "Settings, skills and memory are saved on this computer.": "Configurações, habilidades e memória são salvas neste computador.",
+  "Saved on this computer": "Salvo neste computador",
+  "Switching profiles stops current tools.": "Trocar de perfil interrompe as ferramentas em uso.",
+  "The Workshop token clears when you lock, switch profiles, or quit PlazCode.": "O token do Workshop é apagado ao bloquear o acesso, trocar de perfil ou sair do PlazCode.",
+  "Workshop Owner Token": "Token de proprietário do Workshop"
 }

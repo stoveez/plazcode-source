@@ -1,3 +1,17 @@
+# Local profiles
+
+Updated 2026-11-30. Implemented in the development copy of 1.25.2 for a future release.
+
+PlazCode opens a local profile automatically. On the first launch after updating, it opens the original saved profile if one is known, or the available local profile. Use Home → Profile to switch, create a profile, or change its picture. Later launches reopen the last selected profile. Startup update checks run in the background so a connection failure does not cover the workspace.
+
+The migration reads names and appearance migration flags from the old encrypted registry once. Saved files and browser storage keep their existing profile IDs, including Guest. If the old registry or key is unavailable, PlazCode can recover existing folders by ID. Data from versions before profiles is copied to the original workspace without overwriting existing edits. The original files and encrypted registry remain on disk for rollback.
+
+Settings, private skills, profile pictures, memory and history already on the device remain on that device. Data held only on the old cloud service is outside the local migration. Local skill import and export and public Workshop browsing remain available. The Workshop owner token still authorizes publishing and moderation.
+
+Linux was verified with the real app and Chromium, using upgrade data in the previous registry format. The app opened the saved workspace, loaded its settings, skills, memory and picture, refused an old bridge session after switching, and reopened a new local profile after restart. Windows and macOS packaged upgrades remain to be verified. This requires a new desktop app and matching extension for release.
+
+## Historical sign-in notes
+
 ## 2026-11-02 — guest/signup full test builds VERIFIED and DELIVERED
 Full CI [41492949796](https://github.com/stoveez/plazcode-source/actions/runs/41492949796), product source **52b9d19**, attempt 2: Windows, universal Mac, Linux, browsers and final cross-platform release gate ALL SUCCESS. Bootstrap intentionally skipped. Targeted Mac retry acquired ARM host after infrastructure capacity failure; app code unchanged. Intel host fallback is saved for future CI but not used by this successful run.
 

@@ -582,7 +582,7 @@ fn apply_community_skills_to_store(store:&mut Store,lessons:Vec<Skill>,expected_
 }
 async fn sync_for(expected_root:PathBuf,expected_epoch:u64,take_access_lease:bool)->anyhow::Result<Value>{
  let Some(lessons)=fetch_community_skills().await? else {return Ok(json!({"ok":true,"count":0,"note":"No community skills are published yet."}));};
- let _lease=if take_access_lease{Some(crate::accounts::ACCESS.read().await)}else{None};
+ let _lease=if take_access_lease{Some(crate::profiles::ACCESS.read().await)}else{None};
  anyhow::ensure!(
   crate::profile_paths::data_root()==expected_root
    && SYNC_EPOCH.load(std::sync::atomic::Ordering::SeqCst)==expected_epoch,
@@ -879,7 +879,6 @@ pub async fn post(State(state):State<crate::AppState>,Json(request):Json<Value>)
   let revision=store.data.deleted[&ui.id].skill.revision;store.request(&json!({"action":"purge","id":ui.id,"revision":revision,"confirm":true})).unwrap();
   assert!(!dir.join("skill-files").join(&ui.id).exists());
   // Reference files stay on this computer: folder skills are not sent to the account cloud.
-  assert!(!portable_skill(&copy.id,&copy)&&!portable_skill("folder-abc",&skill_for("folder-abc")));
   assert!(!dir.join("skill-files").read_dir().unwrap().any(|e|e.unwrap().file_name().to_string_lossy().starts_with(".staging")),"no staging folders left");
   // An older app's skills.json (no files fields) still loads, and the new fields are left out when empty.
   let plain=serde_json::to_string(&skill_for("plain")).unwrap();assert!(!plain.contains("files")&&!plain.contains("import_digest"));
@@ -958,11 +957,6 @@ mod link_tests {
   for bad in ["http://github.com/me/s/blob/main/a.json","https://evil.example/a.json","https://192.168.1.1/a.json","https://localhost/a","https://github.com/me/skills","file:///etc/passwd","not a link"] {assert!(raw_link(bad).is_err(),"{bad}");}
  }
 }
-
-fn portable_skill(id:&str,skill:&Skill)->bool{!skill.community&&skill.files.is_empty()&&!id.starts_with(crate::skill_folder::ID_PREFIX)&&!id.starts_with("starter-")&&!id.starts_with("bundled-")&&!id.starts_with("global-workflow-")}
-pub async fn account_export()->anyhow::Result<Value>{let store=STORE.lock().await;anyhow::ensure!(store.error.is_none(),"Skills could not be loaded; sync paused");let mut map=serde_json::Map::new();for(id,skill)in &store.data.skills{if portable_skill(id,skill){let mut skill=skill.clone();skill.scope.clear();map.insert(id.clone(),serde_json::to_value(skill)?);}}Ok(Value::Object(map))}
-pub fn validate_account_document(value:&Value)->anyhow::Result<()>{let map=value.as_object().ok_or_else(||anyhow::anyhow!("Invalid cloud skills"))?;anyhow::ensure!(map.len()<=500,"Cloud skill limit reached");for(id,value)in map{let skill:Skill=serde_json::from_value(value.clone())?;validate(&skill)?;anyhow::ensure!(skill.id==*id&&skill.scope.is_empty()&&portable_skill(id,&skill),"Invalid portable skill");}Ok(())}
-pub async fn account_apply(before:&Value,merged:&Value)->anyhow::Result<()>{validate_account_document(merged)?;let mut store=STORE.lock().await;let mut data=store.data.clone();let before=before.as_object().ok_or_else(||anyhow::anyhow!("Invalid local skills"))?;let merged=merged.as_object().unwrap();let ids:BTreeSet<_>=before.keys().chain(merged.keys()).collect();for id in ids{let current=data.skills.get(id).filter(|skill|portable_skill(id,skill)).map(|skill|{let mut skill=skill.clone();skill.scope.clear();serde_json::to_value(skill).unwrap_or_default()});if current.as_ref()!=before.get(id){continue;}if let Some(value)=merged.get(id){let mut skill:Skill=serde_json::from_value(value.clone())?;if let Some(old)=data.skills.get(id){skill.scope=old.scope.clone();}if !data.deleted.contains_key(id){data.skills.insert(id.clone(),skill);}}else if data.skills.contains_key(id){move_to_deleted(&mut data,id)?;}}if serde_json::to_value(&data)?!=serde_json::to_value(&store.data)?{store.persist(data)?;}Ok(())}
 
 #[cfg(test)]
 mod workbench_tests {

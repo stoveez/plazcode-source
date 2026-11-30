@@ -38,54 +38,6 @@ const PlazCodeWorkshopUI = (() => {
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-  ;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  ;
-
-
-
-
-
-
-
-
-
-  ;
-
-
-
-
-
-
-
-
-
-
   ;
 
 
@@ -93,10 +45,6 @@ const PlazCodeWorkshopUI = (() => {
 
 
   ;
-
-
-
-
 
 
 
@@ -109,10 +57,6 @@ const PlazCodeWorkshopUI = (() => {
     try { return new Date(ms).toLocaleString(); } catch { return 'Unknown'; }
   }
 
-  function validAvatarDataUrl(v) {
-    if (typeof v !== 'string') return null;
-    return /^data:image\/(png|jpeg|gif);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : null;
-  }
 
   function formatBytes(bytes) {
     if (!bytes || bytes < 1024) return Math.max(1, bytes || 0) + ' B';
@@ -287,16 +231,16 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
     </select>
     <button type="button" class="softbtn" data-ws="import-pkg">Import Package</button>
     <input type="file" data-ws="import-pkg-file" accept=".plazskill,.zip" hidden>
-    <button type="button" class="accentbtn" data-ws="open-upload">Upload a Skill</button>
+    <button type="button" class="accentbtn" data-ws="open-upload">Export .plazskill</button>
   </div>
 
   <div class="ws-cats" data-ws="categories" role="group" aria-label="Categories"></div>
   <div class="ws-grid" data-ws="grid"></div>
 
-  <div class="ws-modal" data-ws="upload-modal" hidden role="dialog" aria-modal="true" aria-label="Upload a Skill">
+  <div class="ws-modal" data-ws="upload-modal" hidden role="dialog" aria-modal="true" aria-label="Local skill">
     <div class="ws-modal-card">
       <div style="display:flex;justify-content:space-between;align-items:center">
-        <h3 style="margin:0">Upload a Skill</h3>
+        <h3 style="margin:0">Local skill</h3>
         <button type="button" class="softbtn" data-ws="upload-close">Close</button>
       </div>
       <label>Local skill
@@ -328,13 +272,13 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
         <label>Version<input type="text" data-ws="up-version" value="1.0.0"></label>
       </div>
       <label>Tags (comma-separated)<input type="text" data-ws="up-tags" placeholder="ui, roblox, layout"></label>
-      <p style="margin:0;font-size:12px;color:var(--ink-soft,#9aa8be)">Community uploads pass safety checks and wait in the Owner Approval queue before going live.</p>
+      <p data-ws="up-registry-note" hidden style="margin:0;font-size:12px;color:var(--ink-soft,#9aa8be)">Community uploads pass safety checks and wait in the Owner Approval queue before going live.</p>
       <div class="ws-scan-box" data-ws="up-scan-result" hidden></div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center">
         <button type="button" class="softbtn" data-ws="up-scan">Run Safety Check</button>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button type="button" class="softbtn" data-ws="up-export">Export .plazskill</button>
-          <button type="button" class="accentbtn" data-ws="up-submit">Submit to Registry</button>
+          <button type="button" class="accentbtn" data-ws="up-submit" hidden>Submit to Registry</button>
         </div>
       </div>
     </div>
@@ -376,11 +320,8 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
         <h3 style="margin:0">Owner Access</h3>
         <button type="button" class="softbtn" data-ws="unlock-close">Close</button>
       </div>
-      <p style="margin:0;font-size:12.5px;color:var(--ink-soft,#9aa8be)">Tokens stay strictly in app memory (RAM) for this session and clear automatically when you lock or quit PlazCode. Signed-in owner accounts unlock automatically.</p>
-      <label>Account Owner Token (optional)
-        <input type="password" autocomplete="off" data-ws="unlock-acct-token" placeholder="OWNER_ADMIN_TOKEN">
-      </label>
-      <label>Workshop Owner Token (optional)
+      <p style="margin:0;font-size:12.5px;color:var(--ink-soft,#9aa8be)">The Workshop token clears when you lock, switch profiles, or quit PlazCode.</p>
+      <label>Workshop Owner Token
         <input type="password" autocomplete="off" data-ws="unlock-ws-token" placeholder="WORKSHOP_OWNER_TOKEN">
       </label>
       <div class="ws-scan-box bad" data-ws="unlock-error" hidden></div>
@@ -393,12 +334,12 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
     </div>
   </div>
 
-  <div class="ws-modal" data-ws="owner-panel" hidden role="dialog" aria-modal="true" aria-label="Owner Moderation &amp; Users">
+  <div class="ws-modal" data-ws="owner-panel" hidden role="dialog" aria-modal="true" aria-label="Workshop Moderation">
     <div class="ws-owner-card">
       <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
         <div>
-          <h3 style="margin:0;font-size:20px">Owner Panel</h3>
-          <p data-ws="owner-status-line" style="margin:2px 0 0;font-size:12px;color:var(--ink-soft,#9aa8be)">Manage PlazCode users, live presence, and pending Workshop submissions.</p>
+          <h3 style="margin:0;font-size:20px">Owner Panel <span data-ws="owner-pending-count"></span></h3>
+          <p data-ws="owner-status-line" style="margin:2px 0 0;font-size:12px;color:var(--ink-soft,#9aa8be)"></p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           <button type="button" class="softbtn" data-ws="owner-refresh">Refresh</button>
@@ -407,59 +348,7 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
         </div>
       </div>
 
-      <div class="ws-pills" role="tablist" aria-label="Owner Panel sections">
-        <button type="button" role="tab" data-ws-owner-tab="users" aria-selected="true" aria-pressed="true">Users <span data-ws="owner-users-count"></span></button>
-        <button type="button" role="tab" data-ws-owner-tab="resets" aria-selected="false" aria-pressed="false">Reset Requests <span data-ws="owner-resets-count"></span></button>
-        <button type="button" role="tab" data-ws-owner-tab="banned" aria-selected="false" aria-pressed="false">Banned Profiles <span data-ws="owner-banned-count"></span></button>
-        <button type="button" role="tab" data-ws-owner-tab="workshop" aria-selected="false" aria-pressed="false">Workshop Moderation <span data-ws="owner-pending-count"></span></button>
-      </div>
-
-      <section data-ws="owner-users-view" class="ws-owner-view">
-        <div class="ws-note-bar">Passwords are encrypted with one-way scrypt hashing and cannot be viewed by anyone, including the owner. Click any User ID chip to view all profiles sharing that account.</div>
-        <div class="ws-grants-box" data-ws="owner-grants-box">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-            <strong style="font-size:13px">Owner Panel Access Grants</strong>
-            <small style="color:var(--ink-soft,#9aa8be)">Grant by Account User ID (PC-XXXX-XXXX) or username</small>
-          </div>
-          <div class="ws-grants-form">
-            <input type="text" data-ws="owner-grant-input" placeholder="Enter User ID (PC-XXXX-XXXX) or username" aria-label="User ID or username to grant owner access">
-            <button type="button" class="accentbtn" data-ws="owner-grant-add">Grant Owner</button>
-          </div>
-          <div class="ws-grants-list" data-ws="owner-grants-list"></div>
-        </div>
-        <div class="ws-toolbar">
-          <div class="ws-pills" role="group" aria-label="Filter users">
-            <button type="button" data-ws-ufilter="all" aria-pressed="true">All</button>
-            <button type="button" data-ws-ufilter="online" aria-pressed="false">Online Now</button>
-            <button type="button" data-ws-ufilter="banned" aria-pressed="false">Banned</button>
-          </div>
-          <input type="search" class="ws-search" data-ws="owner-user-search" placeholder="Search username or User ID (PC-...)..." aria-label="Search username or User ID">
-        </div>
-        <div class="ws-note-bar ws-uid-banner" data-ws="owner-uid-banner" hidden>
-          <span data-ws="owner-uid-banner-text"></span>
-          <button type="button" class="softbtn" data-ws="owner-uid-clear" style="padding:3px 9px;font-size:11.5px">Show all profiles</button>
-        </div>
-        <div class="ws-owner-list" data-ws="owner-users-list"></div>
-      </section>
-
-      <section data-ws="owner-resets-view" class="ws-owner-view" hidden>
-        <div class="ws-note-bar">People who forgot their password ask for a reset from the PlazCode sign-in screen. If you approve, they can choose a new password only on the computer that asked, for 24 hours. "Known computer" means that computer has signed in to this account before; be careful with requests from a new computer.</div>
-        <div class="ws-owner-list" data-ws="owner-resets-list"></div>
-      </section>
-
-      <section data-ws="owner-banned-view" class="ws-owner-view" hidden>
-        <div class="ws-note-bar">Banned users and all linked profiles on the same Account User ID are locked out from creating new profiles or using Guest mode. You can unban a banned profile to restore access, or permanently terminate it (cannot be unbanned).</div>
-        <div class="ws-toolbar">
-          <div class="ws-pills" role="group" aria-label="Filter banned profiles">
-            <button type="button" data-ws-bfilter="banned" aria-pressed="true">All Banned</button>
-            <button type="button" data-ws-bfilter="terminated" aria-pressed="false">Terminated (No Unban)</button>
-          </div>
-          <input type="search" class="ws-search" data-ws="owner-banned-search" placeholder="Look up banned username or User ID..." aria-label="Look up banned username or User ID">
-        </div>
-        <div class="ws-owner-list" data-ws="owner-banned-list"></div>
-      </section>
-
-      <section data-ws="owner-workshop-view" class="ws-owner-view" hidden>
+      <section data-ws="owner-workshop-view" class="ws-owner-view">
         <div class="ws-toolbar">
           <div class="ws-pills" role="group" aria-label="Filter submissions">
             <button type="button" data-ws-wfilter="pending" aria-pressed="true">Pending</button>
@@ -486,24 +375,10 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
     let kindFilter = 'all', categoryFilter = 'All categories', items = [], installedIds = new Set();
     let localRatings = {}, localSkills = [], reportTargetId = '', busy = false;
     let ownerStatus = {};
-    let ownerTab = 'users';
-    let ownerResets = [];
-    let pendingResetDeny = '';
-    let userFilter = 'all';
-    let activeUserIdFilter = '';
-    let ownerGrants = [];
-    let bannedSubFilter = 'banned';
     let wsModFilter = 'pending';
-    let ownerUsers = [];
-    let ownerBannedUsers = [];
-    let ownerUserCounts = {};
     let ownerSkills = [];
     let ownerWsCounts = {};
     let ownerBannedAuthors = [];
-    let pendingUserConfirm = null;
-    // The last temporary password the owner issued; shown once under that user until dismissed.
-    let issuedTempPassword = null;
-    let pendingBannedConfirm = null;
     let pendingRejectSkillId = '';
 
     const run = (fn) => async (...args) => {
@@ -713,7 +588,7 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
         find('reg-config').hidden = !allowUrl;
         find('reg-settings').hidden = !(allowUrl && Boolean(goPage));
         find('reg-text').textContent = regState === 'connected'
-          ? (allowUrl && displayUrl ? `Connected to ${displayUrl} · Browse and publish live` : 'Connected to PlazCode Workshop · Browse and publish live')
+          ? (allowUrl && displayUrl ? `Connected to ${displayUrl}` : 'Connected to PlazCode Workshop')
           : (allowUrl && displayUrl
               ? `Registry offline (${res?.registry_error || 'unreachable'}) · Showing built-in starter catalog`
               : 'Offline starter catalog · Live Workshop unavailable right now');
@@ -722,7 +597,7 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
 
       renderGrid();
       await refreshOwnerStatus();
-      canConfigure = Boolean(res?.can_configure_registry || ownerStatus.is_owner || ownerStatus.unlocked);
+      canConfigure = Boolean(res?.can_configure_registry || ownerStatus.unlocked);
       updateRegBanner(canConfigure);
     }
 
@@ -863,8 +738,10 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
       } catch {
         ownerStatus = {};
       }
-      const canOpen = Boolean(ownerStatus.is_owner || ownerStatus.unlocked);
+      const canOpen = Boolean(ownerStatus.unlocked);
       find('open-owner').hidden = !canOpen;
+      find('up-submit').hidden = !canOpen;
+      find('up-registry-note').hidden = !canOpen;
       find('owner-unlock-btn').hidden = !canOpen;
       find('owner-lock').hidden = !ownerStatus.unlocked;
       find('unlock-lock').hidden = !ownerStatus.unlocked;
@@ -879,329 +756,6 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
         } catch {}
       } else {
         find('owner-badge').hidden = true;
-      }
-    }
-
-    function selectOwnerTab(tab) {
-      ownerTab = tab;
-      host.querySelectorAll('[data-ws-owner-tab]').forEach(btn => {
-        const active = btn.getAttribute('data-ws-owner-tab') === tab;
-        btn.setAttribute('aria-pressed', String(active));
-        btn.setAttribute('aria-selected', String(active));
-      });
-      find('owner-users-view').hidden = tab !== 'users';
-      find('owner-resets-view').hidden = tab !== 'resets';
-      find('owner-banned-view').hidden = tab !== 'banned';
-      find('owner-workshop-view').hidden = tab !== 'workshop';
-    }
-
-    function renderOwnerUsers() {
-      const list = find('owner-users-list');
-      list.replaceChildren();
-      const total = Number(ownerUserCounts.total ?? ownerUsers.length);
-      find('owner-users-count').textContent = total ? `(${total})` : '';
-      if (!ownerUsers.length) {
-        const empty = document.createElement('p');
-        empty.style.color = 'var(--ink-soft,#9aa8be)';
-        empty.textContent = 'No matching PlazCode user accounts found.';
-        list.appendChild(empty);
-        return;
-      }
-      for (const u of ownerUsers) {
-        const row = document.createElement('div');
-        row.className = 'ws-owner-row';
-        row.setAttribute('data-ws-owner-user', u.id);
-
-        const head = document.createElement('div');
-        head.className = 'ws-owner-row-head';
-
-        const left = document.createElement('div');
-        left.className = 'ws-owner-user';
-        const safePic = validAvatarDataUrl(u.profile_picture);
-        if (safePic) {
-          const img = document.createElement('img');
-          img.className = 'ws-avatar-img';
-          img.src = safePic;
-          img.alt = `${u.username} avatar`;
-          left.appendChild(img);
-        } else {
-          const avatar = document.createElement('div');
-          avatar.className = 'ws-avatar-fallback';
-          avatar.textContent = (u.username || '?').slice(0, 1).toUpperCase();
-          left.appendChild(avatar);
-        }
-
-        const info = document.createElement('div');
-        info.style.display = 'grid';
-        info.style.gap = '3px';
-
-        const titleRow = document.createElement('div');
-        titleRow.style.display = 'flex';
-        titleRow.style.flexWrap = 'wrap';
-        titleRow.style.alignItems = 'center';
-        titleRow.style.gap = '6px';
-
-        const nameEl = document.createElement('strong');
-        nameEl.textContent = u.username;
-        titleRow.appendChild(nameEl);
-
-        if (u.user_id) {
-          const uidBtn = document.createElement('button');
-          uidBtn.type = 'button';
-          uidBtn.className = 'ws-uid-chip';
-          uidBtn.setAttribute('data-ws-uid-filter', u.user_id);
-          uidBtn.title = 'Click to view all profiles sharing this Account User ID';
-          uidBtn.textContent = u.user_id;
-          uidBtn.onclick = run(async () => {
-            activeUserIdFilter = activeUserIdFilter === u.user_id ? '' : (u.user_id || '');
-            await loadOwnerUsers();
-          });
-          const copyBtn = document.createElement('button');
-          copyBtn.type = 'button';
-          copyBtn.className = 'ws-uid-copy';
-          copyBtn.textContent = 'Copy';
-          copyBtn.onclick = () => {
-            navigator.clipboard?.writeText(u.user_id || '').then(() => setOwnerStatusLine(`Copied User ID ${u.user_id}`)).catch(() => {});
-          };
-          titleRow.append(uidBtn, copyBtn);
-        }
-
-        if (u.is_owner) {
-          const ownerTag = document.createElement('span');
-          ownerTag.className = 'ws-pill-tag ok';
-          ownerTag.textContent = u.primary_owner ? 'Primary Owner' : 'Owner';
-          titleRow.appendChild(ownerTag);
-        }
-        if (u.terminated) {
-          const termTag = document.createElement('span');
-          termTag.className = 'ws-pill-tag bad';
-          termTag.textContent = 'Terminated · No Unban';
-          titleRow.appendChild(termTag);
-        } else if (u.banned) {
-          const banTag = document.createElement('span');
-          banTag.className = 'ws-pill-tag bad';
-          banTag.textContent = 'Banned';
-          titleRow.appendChild(banTag);
-        }
-        if (u.password_reset_pending) {
-          const resetTag = document.createElement('span');
-          resetTag.className = 'ws-pill-tag';
-          resetTag.textContent = 'Temporary password set';
-          resetTag.title = u.password_reset_expires_at ? `Works until ${formatDateTime(u.password_reset_expires_at)}` : '';
-          titleRow.appendChild(resetTag);
-        }
-
-        const presence = document.createElement('span');
-        presence.className = 'ws-presence';
-        const dot = document.createElement('span');
-        dot.className = 'ws-dot' + (u.online ? ' on' : '');
-        const pText = document.createElement('span');
-        pText.textContent = u.online
-          ? `Using PlazCode now${u.app_version ? ' · v' + u.app_version : ''}`
-          : (u.last_seen_at ? `Offline · last active ${formatDateTime(u.last_seen_at)}` : 'Offline · never seen');
-        presence.append(dot, pText);
-
-        const joined = document.createElement('small');
-        joined.style.color = 'var(--ink-soft,#9aa8be)';
-        const linkedInfo = (u.linked_profile_count || 0) > 1
-          ? ` · ${u.linked_profile_count} linked profiles (${(u.linked_usernames || []).join(', ')})`
-          : '';
-        joined.textContent = `Joined ${formatDateTime(u.created_at)}${u.user_id ? ' · User ID: ' + u.user_id : ''}${linkedInfo}${u.banned && u.ban_reason ? ' · Ban reason: ' + u.ban_reason : ''}`;
-
-        info.append(titleRow, presence, joined);
-        left.appendChild(info);
-
-        const actions = document.createElement('div');
-        actions.style.display = 'flex';
-        actions.style.gap = '6px';
-        actions.style.flexWrap = 'wrap';
-        if (!u.is_owner) {
-          if (!u.terminated) {
-            const banBtn = document.createElement('button');
-            banBtn.type = 'button';
-            banBtn.className = u.banned ? 'softbtn' : 'dangerbtn';
-            banBtn.textContent = u.banned ? 'Unban' : 'Ban';
-            banBtn.setAttribute('data-ws-user-ban', u.id);
-            if (u.banned) {
-              banBtn.onclick = run(async () => {
-                await api('/api/owner/users/unban', {
-                  method: 'POST',
-                  body: JSON.stringify({ id: u.id, username: u.username, unban_workshop: true }),
-                });
-                setOwnerStatusLine(`Unbanned ${u.username}.`);
-                await Promise.all([loadOwnerUsers(), loadOwnerBanned()]);
-              });
-            } else {
-              banBtn.onclick = () => {
-                pendingUserConfirm = { id: u.id, mode: 'ban', username: u.username };
-                renderOwnerUsers();
-              };
-            }
-            actions.append(banBtn);
-          }
-
-          if (!u.terminated) {
-            const resetBtn = document.createElement('button');
-            resetBtn.type = 'button';
-            resetBtn.className = 'softbtn';
-            resetBtn.textContent = 'Reset Password';
-            resetBtn.title = 'Give this person a temporary password if they forgot theirs';
-            resetBtn.setAttribute('data-ws-user-reset', u.id);
-            resetBtn.onclick = () => {
-              pendingUserConfirm = { id: u.id, mode: 'reset', username: u.username };
-              renderOwnerUsers();
-            };
-            actions.append(resetBtn);
-          }
-
-          const rmBtn = document.createElement('button');
-          rmBtn.type = 'button';
-          rmBtn.className = 'dangerbtn';
-          rmBtn.textContent = 'Remove Profile';
-          rmBtn.setAttribute('data-ws-user-remove', u.id);
-          rmBtn.onclick = () => {
-            pendingUserConfirm = { id: u.id, mode: 'remove', username: u.username };
-            renderOwnerUsers();
-          };
-          actions.append(rmBtn);
-        }
-        head.append(left, actions);
-        row.appendChild(head);
-
-        if (issuedTempPassword && issuedTempPassword.id === u.id) {
-          const issued = issuedTempPassword;
-          const box = document.createElement('div');
-          box.className = 'ws-owner-confirm';
-          box.setAttribute('data-ws-temp-password', u.id);
-          const note = document.createElement('div');
-          note.style.fontSize = '12.5px';
-          note.textContent = `Temporary password for ${issued.username}. Send it to them privately. It works once, until ${formatDateTime(issued.expires_at)}, and they must choose a new password when they sign in. It is not shown again.`;
-          const code = document.createElement('code');
-          code.textContent = issued.password;
-          code.style.cssText = 'font-size:16px;letter-spacing:.08em;padding:8px 12px;border-radius:8px;background:rgb(0 0 0/.28);user-select:all;align-self:flex-start';
-          const btns = document.createElement('div');
-          btns.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
-          const copy = document.createElement('button');
-          copy.type = 'button';
-          copy.className = 'softbtn';
-          copy.textContent = 'Copy';
-          copy.onclick = () => {
-            navigator.clipboard?.writeText(issued.password).then(() => setOwnerStatusLine(`Copied the temporary password for ${issued.username}.`)).catch(() => {});
-          };
-          const done = document.createElement('button');
-          done.type = 'button';
-          done.className = 'softbtn';
-          done.textContent = 'Done';
-          done.onclick = () => { issuedTempPassword = null; renderOwnerUsers(); };
-          btns.append(copy, done);
-          box.append(note, code, btns);
-          row.appendChild(box);
-        }
-
-        if (pendingUserConfirm && pendingUserConfirm.id === u.id && pendingUserConfirm.mode === 'reset') {
-          const confirmBox = document.createElement('div');
-          confirmBox.className = 'ws-owner-confirm';
-          const msg = document.createElement('div');
-          msg.style.fontSize = '12.5px';
-          msg.textContent = `Give ${u.username} a temporary password? Their current password stops working and they are signed out everywhere. Only do this after you have checked it is really them.`;
-          const cBtns = document.createElement('div');
-          cBtns.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
-          const cancelBtn = document.createElement('button');
-          cancelBtn.type = 'button';
-          cancelBtn.className = 'softbtn';
-          cancelBtn.textContent = 'Cancel';
-          cancelBtn.onclick = () => { pendingUserConfirm = null; renderOwnerUsers(); };
-          const confirmBtn = document.createElement('button');
-          confirmBtn.type = 'button';
-          confirmBtn.className = 'dangerbtn';
-          confirmBtn.textContent = 'Create Temporary Password';
-          confirmBtn.setAttribute('data-ws-user-reset-confirm', u.id);
-          confirmBtn.onclick = run(async () => {
-            const res = await api('/api/owner/users/reset-password', { method: 'POST', body: JSON.stringify({ id: u.id }) });
-            if (!res || typeof res.temporary_password !== 'string') throw new Error((res && res.error) || 'The account service did not return a temporary password.');
-            issuedTempPassword = { id: u.id, username: u.username, password: res.temporary_password, expires_at: Number(res.expires_at) || Date.now() + 86400000 };
-            pendingUserConfirm = null;
-            setOwnerStatusLine(`Created a temporary password for ${u.username}.`);
-            await loadOwnerUsers();
-          });
-          cBtns.append(cancelBtn, confirmBtn);
-          confirmBox.append(msg, cBtns);
-          row.appendChild(confirmBox);
-        } else if (pendingUserConfirm && pendingUserConfirm.id === u.id) {
-          const confirmBox = document.createElement('div');
-          confirmBox.className = 'ws-owner-confirm';
-          const isBan = pendingUserConfirm.mode === 'ban';
-          const msg = document.createElement('div');
-          msg.style.fontSize = '12.5px';
-          msg.textContent = isBan
-            ? `Ban ${u.username} from PlazCode? Active sessions are revoked immediately.`
-            : `Permanently delete ${u.username}'s profile, sessions, and synced settings? This cannot be undone.`;
-          confirmBox.appendChild(msg);
-
-          let reasonInput = null;
-          if (isBan) {
-            reasonInput = document.createElement('input');
-            reasonInput.type = 'text';
-            reasonInput.placeholder = 'Optional ban reason (shown to user)';
-            reasonInput.value = 'Banned by owner.';
-            reasonInput.style.cssText = 'padding:7px 10px;border-radius:8px;border:1px solid var(--pz-line,#2b3952);background:rgb(0 0 0/.24);color:var(--text,#f5f8ff)';
-            confirmBox.appendChild(reasonInput);
-          }
-
-          const wsCheckLabel = document.createElement('label');
-          wsCheckLabel.style.cssText = 'display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer';
-          const wsCheck = document.createElement('input');
-          wsCheck.type = 'checkbox';
-          wsCheck.checked = true;
-          wsCheckLabel.append(wsCheck, document.createTextNode('Also remove their Workshop uploads'));
-          confirmBox.appendChild(wsCheckLabel);
-
-          const cBtns = document.createElement('div');
-          cBtns.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
-          const cancelBtn = document.createElement('button');
-          cancelBtn.type = 'button';
-          cancelBtn.className = 'softbtn';
-          cancelBtn.textContent = 'Cancel';
-          cancelBtn.onclick = () => { pendingUserConfirm = null; renderOwnerUsers(); };
-
-          const confirmBtn = document.createElement('button');
-          confirmBtn.type = 'button';
-          confirmBtn.className = 'dangerbtn';
-          confirmBtn.textContent = isBan ? 'Confirm Ban' : 'Confirm Remove';
-          confirmBtn.setAttribute('data-ws-user-confirm', u.id);
-          confirmBtn.onclick = run(async () => {
-            if (isBan) {
-              await api('/api/owner/users/ban', {
-                method: 'POST',
-                body: JSON.stringify({
-                  id: u.id,
-                  username: u.username,
-                  reason: reasonInput?.value.trim() || 'Banned by owner.',
-                  remove_workshop_skills: wsCheck.checked,
-                }),
-              });
-              setOwnerStatusLine(`Banned ${u.username} from PlazCode.`);
-            } else {
-              await api('/api/owner/users/remove', {
-                method: 'POST',
-                body: JSON.stringify({
-                  id: u.id,
-                  username: u.username,
-                  remove_workshop_skills: wsCheck.checked,
-                }),
-              });
-              setOwnerStatusLine(`Removed ${u.username}'s PlazCode profile.`);
-            }
-            pendingUserConfirm = null;
-            await Promise.all([loadOwnerUsers(), loadOwnerBanned()]);
-            if (ownerStatus.registry_configured && ownerStatus.workshop_owner) await loadOwnerWorkshop();
-          });
-          cBtns.append(cancelBtn, confirmBtn);
-          confirmBox.appendChild(cBtns);
-          row.appendChild(confirmBox);
-        }
-
-        list.appendChild(row);
       }
     }
 
@@ -1404,404 +958,6 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
       }
     }
 
-    function renderOwnerGrants() {
-      const box = find('owner-grants-box');
-      const list = find('owner-grants-list');
-      if (!box || !list) return;
-      box.hidden = !ownerStatus.account_owner;
-      list.replaceChildren();
-      if (!ownerGrants.length) {
-        const none = document.createElement('small');
-        none.style.color = 'var(--ink-soft,#9aa8be)';
-        none.textContent = 'No delegated owner grants yet.';
-        list.appendChild(none);
-        return;
-      }
-      for (const g of ownerGrants) {
-        const pill = document.createElement('span');
-        pill.className = 'ws-grant-pill';
-        const label = g.target_type === 'user_id'
-          ? `${g.user_id || g.target_key.replace(/^uid:/, '')}${g.linked_usernames?.length ? ' (' + g.linked_usernames.join(', ') + ')' : ''}`
-          : `${g.username || g.target_key.replace(/^user:/, '')}${g.user_id ? ' · ' + g.user_id : ''}`;
-        const txt = document.createElement('span');
-        txt.textContent = label;
-        const revokeBtn = document.createElement('button');
-        revokeBtn.type = 'button';
-        revokeBtn.className = 'ws-grant-revoke';
-        revokeBtn.title = 'Revoke owner access';
-        revokeBtn.setAttribute('aria-label', `Revoke owner access for ${label}`);
-        revokeBtn.setAttribute('data-ws-grant-revoke', g.target_key);
-        revokeBtn.textContent = '×';
-        revokeBtn.onclick = run(async () => {
-          await api('/api/owner/grants/revoke', {
-            method: 'POST',
-            body: JSON.stringify({ target_key: g.target_key }),
-          });
-          setOwnerStatusLine(`Revoked Owner Panel access for ${label}.`);
-          await Promise.all([loadOwnerGrants(), loadOwnerUsers()]);
-        });
-        pill.append(txt, revokeBtn);
-        list.appendChild(pill);
-      }
-    }
-
-    async function loadOwnerGrants() {
-      if (!ownerStatus.account_owner) {
-        ownerGrants = [];
-        renderOwnerGrants();
-        return;
-      }
-      try {
-        const res = await api('/api/owner/grants');
-        ownerGrants = res?.grants || [];
-      } catch {
-        ownerGrants = [];
-      }
-      renderOwnerGrants();
-    }
-
-    async function loadOwnerUsers() {
-      if (!ownerStatus.account_owner) {
-        ownerUsers = [];
-        renderOwnerGrants();
-        find('owner-users-list').replaceChildren();
-        const msg = document.createElement('p');
-        msg.style.color = 'var(--ink-soft,#9aa8be)';
-        msg.textContent = 'Unlock with an Owner Account session or Account Owner Token to manage registered PlazCode users.';
-        find('owner-users-list').appendChild(msg);
-        return;
-      }
-      const q = encodeURIComponent(find('owner-user-search').value.trim());
-      const uidParam = activeUserIdFilter ? `&user_id=${encodeURIComponent(activeUserIdFilter)}` : '';
-      const banner = find('owner-uid-banner');
-      if (banner) {
-        banner.hidden = !activeUserIdFilter;
-        if (activeUserIdFilter) {
-          find('owner-uid-banner-text').textContent = `Showing all profiles linked to User ID ${activeUserIdFilter}`;
-        }
-      }
-      const res = await api(`/api/owner/users?filter=${encodeURIComponent(userFilter)}&q=${q}${uidParam}`);
-      ownerUsers = res?.users || [];
-      ownerUserCounts = res?.counts || {};
-      const bannedCount = Number(ownerUserCounts.banned || 0);
-      find('owner-banned-count').textContent = bannedCount > 0 ? `(${bannedCount})` : '';
-      renderOwnerUsers();
-    }
-
-    function renderOwnerBanned() {
-      const list = find('owner-banned-list');
-      list.replaceChildren();
-      const bannedTotal = Number(ownerUserCounts.banned ?? ownerBannedUsers.length);
-      find('owner-banned-count').textContent = bannedTotal > 0 ? `(${bannedTotal})` : '';
-      if (!ownerBannedUsers.length) {
-        const empty = document.createElement('p');
-        empty.style.color = 'var(--ink-soft,#9aa8be)';
-        empty.textContent = bannedSubFilter === 'terminated' ? 'No permanently terminated profiles found.' : 'No banned profiles found.';
-        list.appendChild(empty);
-        return;
-      }
-      for (const u of ownerBannedUsers) {
-        const row = document.createElement('div');
-        row.className = 'ws-owner-row';
-        row.setAttribute('data-ws-owner-banned', u.id);
-
-        const head = document.createElement('div');
-        head.className = 'ws-owner-row-head';
-
-        const left = document.createElement('div');
-        left.className = 'ws-owner-user';
-        const safePic = validAvatarDataUrl(u.profile_picture);
-        if (safePic) {
-          const img = document.createElement('img');
-          img.className = 'ws-avatar-img';
-          img.src = safePic;
-          img.alt = `${u.username} avatar`;
-          left.appendChild(img);
-        } else {
-          const avatar = document.createElement('div');
-          avatar.className = 'ws-avatar-fallback';
-          avatar.textContent = (u.username || '?').slice(0, 1).toUpperCase();
-          left.appendChild(avatar);
-        }
-
-        const info = document.createElement('div');
-        info.style.cssText = 'display:grid;gap:3px';
-        const titleRow = document.createElement('div');
-        titleRow.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:6px';
-        const nameEl = document.createElement('strong');
-        nameEl.textContent = u.username;
-        titleRow.appendChild(nameEl);
-
-        if (u.user_id) {
-          const uidBtn = document.createElement('button');
-          uidBtn.type = 'button';
-          uidBtn.className = 'ws-uid-chip';
-          uidBtn.textContent = u.user_id;
-          uidBtn.title = 'Click to view all profiles sharing this Account User ID';
-          uidBtn.onclick = run(async () => {
-            activeUserIdFilter = u.user_id || '';
-            selectOwnerTab('users');
-            await loadOwnerUsers();
-          });
-          titleRow.appendChild(uidBtn);
-        }
-
-        const pill = document.createElement('span');
-        pill.className = 'ws-pill-tag bad';
-        pill.textContent = u.terminated ? 'Permanently Terminated · No Unban' : 'Banned';
-        titleRow.appendChild(pill);
-
-        const meta = document.createElement('small');
-        meta.style.color = 'var(--ink-soft,#9aa8be)';
-        const when = u.terminated && u.terminated_at ? `Terminated ${formatDateTime(u.terminated_at)}` : (u.banned_at ? `Banned ${formatDateTime(u.banned_at)}` : `Joined ${formatDateTime(u.created_at)}`);
-        const linkedText = (u.linked_profile_count || 0) > 1 ? ` · ${u.linked_profile_count} linked profiles (${(u.linked_usernames || []).join(', ')})` : '';
-        meta.textContent = `${when}${u.user_id ? ' · User ID: ' + u.user_id : ''}${linkedText}${u.ban_reason ? ' · Reason: ' + u.ban_reason : ''}`;
-        info.append(titleRow, meta);
-        left.appendChild(info);
-
-        const actions = document.createElement('div');
-        actions.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;align-items:center';
-        if (u.terminated) {
-          const lockedTag = document.createElement('span');
-          lockedTag.className = 'ws-pill-tag';
-          lockedTag.textContent = 'Locked permanently (no unban)';
-          actions.appendChild(lockedTag);
-        } else {
-          const unbanBtn = document.createElement('button');
-          unbanBtn.type = 'button';
-          unbanBtn.className = 'softbtn';
-          unbanBtn.textContent = 'Unban Profile';
-          unbanBtn.setAttribute('data-ws-banned-unban', u.id);
-          unbanBtn.onclick = run(async () => {
-            await api('/api/owner/users/unban', {
-              method: 'POST',
-              body: JSON.stringify({ id: u.id, username: u.username, unban_workshop: true }),
-            });
-            setOwnerStatusLine(`Unbanned ${u.username}. They can sign in and create profiles again.`);
-            await Promise.all([loadOwnerBanned(), loadOwnerUsers()]);
-          });
-
-          const termBtn = document.createElement('button');
-          termBtn.type = 'button';
-          termBtn.className = 'dangerbtn';
-          termBtn.textContent = 'Permanently Terminate';
-          termBtn.setAttribute('data-ws-banned-terminate', u.id);
-          termBtn.onclick = () => {
-            pendingBannedConfirm = { id: u.id, username: u.username };
-            renderOwnerBanned();
-          };
-          actions.append(unbanBtn, termBtn);
-        }
-
-        head.append(left, actions);
-        row.appendChild(head);
-
-        if (pendingBannedConfirm && pendingBannedConfirm.id === u.id && !u.terminated) {
-          const confirmBox = document.createElement('div');
-          confirmBox.className = 'ws-owner-confirm';
-          const msg = document.createElement('div');
-          msg.style.fontSize = '12.5px';
-          msg.textContent = `Permanently terminate ${u.username}? Their data is wiped, they remain locked out across PlazCode, and this profile can NEVER be unbanned.`;
-          const reasonInput = document.createElement('input');
-          reasonInput.type = 'text';
-          reasonInput.placeholder = 'Termination reason (shown if they attempt sign-in)';
-          reasonInput.value = u.ban_reason || 'Permanently terminated by owner.';
-          reasonInput.style.cssText = 'padding:7px 10px;border-radius:8px;border:1px solid var(--pz-line,#2b3952);background:rgb(0 0 0/.24);color:var(--text,#f5f8ff)';
-          const wsCheckLabel = document.createElement('label');
-          wsCheckLabel.style.cssText = 'display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer';
-          const wsCheck = document.createElement('input');
-          wsCheck.type = 'checkbox';
-          wsCheck.checked = true;
-          wsCheckLabel.append(wsCheck, document.createTextNode('Also remove their Workshop uploads'));
-          const cBtns = document.createElement('div');
-          cBtns.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
-          const cancelBtn = document.createElement('button');
-          cancelBtn.type = 'button';
-          cancelBtn.className = 'softbtn';
-          cancelBtn.textContent = 'Cancel';
-          cancelBtn.onclick = () => { pendingBannedConfirm = null; renderOwnerBanned(); };
-          const confirmBtn = document.createElement('button');
-          confirmBtn.type = 'button';
-          confirmBtn.className = 'dangerbtn';
-          confirmBtn.textContent = 'Confirm Permanent Termination';
-          confirmBtn.setAttribute('data-ws-banned-terminate-confirm', u.id);
-          confirmBtn.onclick = run(async () => {
-            await api('/api/owner/users/terminate', {
-              method: 'POST',
-              body: JSON.stringify({
-                id: u.id,
-                username: u.username,
-                reason: reasonInput.value.trim() || 'Permanently terminated by owner.',
-                remove_workshop_skills: wsCheck.checked,
-              }),
-            });
-            pendingBannedConfirm = null;
-            setOwnerStatusLine(`Permanently terminated ${u.username}. No unban is possible.`);
-            await Promise.all([loadOwnerBanned(), loadOwnerUsers()]);
-            if (ownerStatus.registry_configured && ownerStatus.workshop_owner) await loadOwnerWorkshop();
-          });
-          cBtns.append(cancelBtn, confirmBtn);
-          confirmBox.append(msg, reasonInput, wsCheckLabel, cBtns);
-          row.appendChild(confirmBox);
-        }
-
-        list.appendChild(row);
-      }
-    }
-
-    function renderOwnerResets() {
-      const list = find('owner-resets-list');
-      list.replaceChildren();
-      const pending = ownerResets.filter(r => r.status === 'pending').length;
-      find('owner-resets-count').textContent = pending ? `(${pending})` : '';
-      if (!ownerResets.length) {
-        const empty = document.createElement('p');
-        empty.style.color = 'var(--ink-soft,#9aa8be)';
-        empty.textContent = 'No password reset requests in the last 30 days.';
-        list.appendChild(empty);
-        return;
-      }
-      const order = { pending: 0, approved: 1 };
-      const sorted = [...ownerResets].sort((a, b) => (order[a.status] ?? 2) - (order[b.status] ?? 2) || b.created_at - a.created_at);
-      for (const r of sorted) {
-        const row = document.createElement('div');
-        row.className = 'ws-owner-row';
-        row.setAttribute('data-ws-reset-row', r.id);
-        const head = document.createElement('div');
-        head.style.cssText = 'display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap';
-        const info = document.createElement('div');
-        info.style.cssText = 'display:flex;flex-direction:column;gap:4px;min-width:0';
-        const titleRow = document.createElement('div');
-        titleRow.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:wrap';
-        const name = document.createElement('strong');
-        name.textContent = r.username;
-        titleRow.appendChild(name);
-        const device = document.createElement('span');
-        device.className = 'ws-pill-tag' + (r.known_device ? ' ok' : ' bad');
-        device.textContent = r.known_device ? 'Known computer' : 'New computer';
-        device.title = r.known_device ? 'This computer has signed in to this account before.' : 'This computer has never signed in to this account. Check carefully that it is really them.';
-        titleRow.appendChild(device);
-        const statusTag = document.createElement('span');
-        statusTag.className = 'ws-pill-tag' + (r.status === 'approved' || r.status === 'completed' ? ' ok' : r.status === 'denied' ? ' bad' : '');
-        statusTag.textContent = ({ pending: 'Waiting for you', approved: 'Approved', denied: 'Denied', cancelled: 'Cancelled by them', completed: 'Password changed', expired: 'Ran out' })[r.status] || r.status;
-        titleRow.appendChild(statusTag);
-        if (r.is_owner) {
-          const ownerTag = document.createElement('span');
-          ownerTag.className = 'ws-pill-tag';
-          ownerTag.textContent = 'Owner account';
-          titleRow.appendChild(ownerTag);
-        }
-        const meta = document.createElement('small');
-        meta.style.color = 'var(--ink-soft,#9aa8be)';
-        const decided = r.decided_by && r.decided_at ? ` · ${r.status === 'denied' ? 'Denied' : 'Approved'} by ${r.decided_by} ${formatDateTime(r.decided_at)}` : '';
-        const until = r.status === 'approved' && r.expires_at ? ` · works until ${formatDateTime(r.expires_at)}` : '';
-        meta.textContent = `Asked ${formatDateTime(r.created_at)}${r.user_id ? ' · User ID: ' + r.user_id : ''}${decided}${until}${r.status === 'denied' && r.deny_reason ? ' · Reason: ' + r.deny_reason : ''}`;
-        info.append(titleRow, meta);
-        if (r.note) {
-          const note = document.createElement('div');
-          note.style.cssText = 'font-size:12.5px;padding:6px 9px;border-radius:8px;background:rgb(0 0 0/.2)';
-          note.textContent = `Their note: ${r.note}`;
-          info.appendChild(note);
-        }
-        const actions = document.createElement('div');
-        actions.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
-        if (r.status === 'pending') {
-          const approve = document.createElement('button');
-          approve.type = 'button';
-          approve.className = 'accentbtn';
-          approve.textContent = 'Approve';
-          approve.setAttribute('data-ws-reset-approve', r.id);
-          approve.disabled = Boolean(r.is_owner || r.banned);
-          if (r.is_owner) approve.title = 'Owner passwords cannot be reset from the Owner Panel.';
-          else if (r.banned) approve.title = 'Banned profiles cannot reset their password.';
-          approve.onclick = run(async () => {
-            await api('/api/owner/reset-requests/decide', { method: 'POST', body: JSON.stringify({ id: r.id, decision: 'approve' }) });
-            setOwnerStatusLine(`Approved ${r.username}'s password reset. They can choose a new password on their computer for 24 hours.`);
-            await loadOwnerResets();
-          });
-          actions.appendChild(approve);
-        }
-        if (r.status === 'pending' || r.status === 'approved') {
-          const deny = document.createElement('button');
-          deny.type = 'button';
-          deny.className = 'dangerbtn';
-          deny.textContent = r.status === 'approved' ? 'Take back approval' : 'Deny';
-          deny.setAttribute('data-ws-reset-deny', r.id);
-          deny.onclick = () => { pendingResetDeny = r.id; renderOwnerResets(); };
-          actions.appendChild(deny);
-        }
-        head.append(info, actions);
-        row.appendChild(head);
-        if (pendingResetDeny === r.id) {
-          const box = document.createElement('div');
-          box.className = 'ws-owner-confirm';
-          const msg = document.createElement('div');
-          msg.style.fontSize = '12.5px';
-          msg.textContent = `Deny ${r.username}'s password reset request? Their current password keeps working. They see the reason below.`;
-          const reason = document.createElement('input');
-          reason.type = 'text';
-          reason.maxLength = 200;
-          reason.placeholder = 'Optional reason (shown to them)';
-          reason.setAttribute('data-ws-reset-reason', r.id);
-          reason.style.cssText = 'padding:7px 10px;border-radius:8px;border:1px solid var(--pz-line,#2b3952);background:rgb(0 0 0/.24);color:var(--text,#f5f8ff)';
-          const btns = document.createElement('div');
-          btns.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
-          const cancel = document.createElement('button');
-          cancel.type = 'button';
-          cancel.className = 'softbtn';
-          cancel.textContent = 'Cancel';
-          cancel.onclick = () => { pendingResetDeny = ''; renderOwnerResets(); };
-          const confirm = document.createElement('button');
-          confirm.type = 'button';
-          confirm.className = 'dangerbtn';
-          confirm.textContent = 'Confirm Deny';
-          confirm.setAttribute('data-ws-reset-deny-confirm', r.id);
-          confirm.onclick = run(async () => {
-            await api('/api/owner/reset-requests/decide', { method: 'POST', body: JSON.stringify({ id: r.id, decision: 'deny', reason: reason.value.trim() }) });
-            pendingResetDeny = '';
-            setOwnerStatusLine(`Denied ${r.username}'s password reset request.`);
-            await loadOwnerResets();
-          });
-          btns.append(cancel, confirm);
-          box.append(msg, reason, btns);
-          row.appendChild(box);
-        }
-        list.appendChild(row);
-      }
-    }
-
-    async function loadOwnerResets() {
-      if (!ownerStatus.account_owner) {
-        ownerResets = [];
-        find('owner-resets-list').replaceChildren();
-        const msg = document.createElement('p');
-        msg.style.color = 'var(--ink-soft,#9aa8be)';
-        msg.textContent = 'Unlock with an Owner Account session or Account Owner Token to see password reset requests.';
-        find('owner-resets-list').appendChild(msg);
-        return;
-      }
-      const res = await api('/api/owner/reset-requests');
-      ownerResets = res?.requests || [];
-      renderOwnerResets();
-    }
-
-    async function loadOwnerBanned() {
-      if (!ownerStatus.account_owner) {
-        ownerBannedUsers = [];
-        find('owner-banned-list').replaceChildren();
-        const msg = document.createElement('p');
-        msg.style.color = 'var(--ink-soft,#9aa8be)';
-        msg.textContent = 'Unlock with an Owner Account session or Account Owner Token to manage banned profiles.';
-        find('owner-banned-list').appendChild(msg);
-        return;
-      }
-      const q = encodeURIComponent(find('owner-banned-search').value.trim());
-      const res = await api(`/api/owner/users?filter=${encodeURIComponent(bannedSubFilter)}&q=${q}`);
-      ownerBannedUsers = res?.users || [];
-      if (res?.counts) ownerUserCounts = res.counts;
-      renderOwnerBanned();
-    }
-
     async function loadOwnerWorkshop() {
       if (!ownerStatus.registry_configured || !ownerStatus.workshop_owner) {
         ownerSkills = [];
@@ -1819,46 +975,25 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
 
     async function openOwnerPanel() {
       await refreshOwnerStatus();
-      if (!ownerStatus.is_owner && !ownerStatus.unlocked) {
+      if (!ownerStatus.unlocked) {
         find('unlock-error').hidden = true;
         find('owner-unlock-modal').hidden = false;
         return;
       }
       find('owner-panel').hidden = false;
-      selectOwnerTab(ownerTab);
-      await Promise.all([loadOwnerGrants(), loadOwnerUsers(), loadOwnerResets(), loadOwnerBanned(), loadOwnerWorkshop()]);
-      if (ownerResets.some(r => r.status === 'pending') && ownerTab === 'users') { selectOwnerTab('resets'); }
+      await loadOwnerWorkshop();
     }
 
     find('open-owner').onclick = run(openOwnerPanel);
     find('owner-close').onclick = () => { find('owner-panel').hidden = true; };
     find('owner-refresh').onclick = run(async () => {
-      await Promise.all([loadOwnerGrants(), loadOwnerUsers(), loadOwnerResets(), loadOwnerBanned(), loadOwnerWorkshop()]);
+      await loadOwnerWorkshop();
       setOwnerStatusLine('Owner panel refreshed.');
-    });
-    find('owner-grant-add').onclick = run(async () => {
-      const inp = find('owner-grant-input');
-      const target = inp.value.trim();
-      if (!target) throw Error('Enter a User ID (PC-XXXX-XXXX) or username first.');
-      const res = await api('/api/owner/grants', {
-        method: 'POST',
-        body: JSON.stringify({ target }),
-      });
-      inp.value = '';
-      const g = res?.grant;
-      const who = g?.user_id || g?.username || target;
-      setOwnerStatusLine(`Granted Owner Panel access to ${who}.`);
-      await Promise.all([loadOwnerGrants(), loadOwnerUsers()]);
-    });
-    find('owner-uid-clear').onclick = run(async () => {
-      activeUserIdFilter = '';
-      await loadOwnerUsers();
     });
     const doOwnerLock = run(async () => {
       await api('/api/owner/lock', { method: 'POST', body: JSON.stringify({}) });
       find('owner-panel').hidden = true;
       find('owner-unlock-modal').hidden = true;
-      find('unlock-acct-token').value = '';
       find('unlock-ws-token').value = '';
       await refreshOwnerStatus();
       status('Owner access locked.');
@@ -1873,17 +1008,15 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
     };
     find('unlock-close').onclick = () => { find('owner-unlock-modal').hidden = true; };
     find('unlock-submit').onclick = run(async () => {
-      const account_token = find('unlock-acct-token').value.trim();
       const workshop_token = find('unlock-ws-token').value.trim();
       const errBox = find('unlock-error');
       errBox.hidden = true;
       try {
         await api('/api/owner/unlock', {
           method: 'POST',
-          body: JSON.stringify({ account_token, workshop_token }),
+          body: JSON.stringify({ workshop_token }),
         });
-        find('unlock-acct-token').value = '';
-        find('unlock-ws-token').value = '';
+          find('unlock-ws-token').value = '';
         find('owner-unlock-modal').hidden = true;
         await openOwnerPanel();
       } catch (e) {
@@ -1891,34 +1024,6 @@ html[data-theme-tone=light] .ws-star-btn.on .ws-star-svg,html[data-theme-tone=li
         errBox.textContent = (e)?.message || 'Owner unlock failed.';
       }
     });
-
-    host.querySelectorAll('[data-ws-owner-tab]').forEach(btn => {
-      btn.onclick = run(async () => {
-        const raw = btn.getAttribute('data-ws-owner-tab');
-        const tab = (raw === 'workshop' ? 'workshop' : raw === 'banned' ? 'banned' : raw === 'resets' ? 'resets' : 'users');
-        selectOwnerTab(tab);
-        if (tab === 'users') await loadOwnerUsers();
-        else if (tab === 'resets') await loadOwnerResets();
-        else if (tab === 'banned') await loadOwnerBanned();
-        else await loadOwnerWorkshop();
-      });
-    });
-    host.querySelectorAll('[data-ws-bfilter]').forEach(btn => {
-      btn.onclick = run(async () => {
-        bannedSubFilter = (btn.getAttribute('data-ws-bfilter') === 'terminated' ? 'terminated' : 'banned');
-        host.querySelectorAll('[data-ws-bfilter]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
-        await loadOwnerBanned();
-      });
-    });
-    find('owner-banned-search').addEventListener('input', () => { void loadOwnerBanned(); });
-    host.querySelectorAll('[data-ws-ufilter]').forEach(btn => {
-      btn.onclick = run(async () => {
-        userFilter = (btn.getAttribute('data-ws-ufilter') || 'all');
-        host.querySelectorAll('[data-ws-ufilter]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
-        await loadOwnerUsers();
-      });
-    });
-    find('owner-user-search').addEventListener('input', () => { void loadOwnerUsers(); });
 
     host.querySelectorAll('[data-ws-wfilter]').forEach(btn => {
       btn.onclick = run(async () => {

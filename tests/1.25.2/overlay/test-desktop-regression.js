@@ -7,7 +7,7 @@ const baseline = {
   "core/config.js": "5474bb62f81fc69dab1ca8b596aa65a64a57571b",
   "core/headless-builder.js": "1f35c3e3009e9f63843faa8d83c9e5aeaa84bfb0",
   "core/luau-knowledge.js": "08efbd4b88b931b21e2260e30e21799dbb060f03",
-  "core/main.js": "70dd9de201afdb4564306938a4b2fbfe50a0b369",
+  "core/main.js": "d5bc722f32ad77c2dfdeae0c3329cbc1c53be530",
   "core/motion-interchange.js": "038afa13a5b59c030a809abf7d617a36f2fae82d",
   "core/motion-preview.js": "73acfacd2eded506966a3dd3b57b8a092d698e57",
   "core/motion-tools.js": "24d3ccf9ff14f4734481a7b0b42f9e3eb632d513",

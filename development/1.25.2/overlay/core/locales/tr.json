@@ -1926,5 +1926,15 @@
   "Ask a PlazCode owner to reset your password. When they approve it, PlazCode asks you for a new password on this computer.": "Bir PlazCode sahibinden şifrenizi sıfırlamasını isteyin. Onaylandığında PlazCode bu bilgisayarda yeni bir şifre isteyecek.",
   "Note for the owner (optional)": "Sahip için not (isteğe bağlı)",
   "For example your Discord name": "Örneğin Discord adınız",
-  "Send reset request": "İsteği gönder"
+  "Send reset request": "İsteği gönder",
+  "Profile": "Profil",
+  "Local profiles": "Yerel profiller",
+  "Choose a profile": "Profil seçin",
+  "Profile name": "Profil adı",
+  "Switch profile": "Profil değiştir",
+  "Settings, skills and memory are saved on this computer.": "Ayarlar, beceriler ve bellek bu bilgisayarda saklanır.",
+  "Saved on this computer": "Bu bilgisayarda kayıtlı",
+  "Switching profiles stops current tools.": "Profil değiştirildiğinde çalışan araçlar durdurulur.",
+  "The Workshop token clears when you lock, switch profiles, or quit PlazCode.": "Erişimi kilitlediğinizde, profil değiştirdiğinizde veya PlazCode’dan çıktığınızda Workshop belirteci silinir.",
+  "Workshop Owner Token": "Workshop sahibi belirteci"
 }

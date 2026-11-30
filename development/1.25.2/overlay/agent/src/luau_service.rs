@@ -353,7 +353,7 @@ fn lua_long_string(text: &str) -> String {
 }
 fn studio_key(state: &crate::AppState, studio: &Option<Value>) -> (String, Option<Value>) {
     let studio = studio.clone().filter(|v| !v.is_null()).or_else(|| state.roblox_mcp.try_lock().ok().and_then(|m| m.studio_id.clone()));
-    let profile = state.accounts.active().map(|p| p.epoch).unwrap_or_default();
+    let profile = state.profiles.active().map(|p| p.epoch).unwrap_or_default();
     (format!("{profile}:{}", studio.as_ref().map(|v| v.to_string()).unwrap_or_else(|| "default".into())), studio)
 }
 async fn tree_call(state: &crate::AppState, studio: &Option<Value>, args: Value) -> Result<Value> {

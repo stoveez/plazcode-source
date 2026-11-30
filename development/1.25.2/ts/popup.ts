@@ -321,13 +321,13 @@ function render(s: PopupStatus): void {
   dot.className = "dot " + (profileReq ? "warn" : s.connected ? (ok ? "on" : "warn") : "");
   state.classList.toggle("ok", !profileReq && ok);
   state.textContent = profileReq
-    ? "Sign in required — choose a profile in PlazCode"
+    ? "Choose a profile in PlazCode"
     : s.connected
     ? (ok ? (isLocal ? "Connected — AgentScript is ready" : "Connected — Studio is ready")
         : studioOff ? "Studio MCP is off — enable it in Assistant settings"
         : (isLocal ? "Bridge is up — AgentScript ready" : "Bridge is up — open Studio"))
     : "Bridge is offline — run PlazCode.exe";
-  tools.textContent = profileReq ? "Open PlazCode to sign in or continue as guest" : s.connected ? `${s.tools || 0} tools ready` : "Run PlazCode.exe";
+  tools.textContent = profileReq ? "Open PlazCode and choose a profile." : s.connected ? `${s.tools || 0} tools ready` : "Run PlazCode.exe";
   servers.textContent = s.connected
     ? list.map((x) => `${x.alive ? "●" : "○"} ${x.id} (${x.alive ? x.tools + " tools" : "down"})`).join("\n")
     : "";

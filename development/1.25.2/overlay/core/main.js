@@ -6674,7 +6674,7 @@ return result`;
   }
   function startupConnectionError(live, requireTransport=false) {
     if(!live?.ok || live.bridge_reachable!==true)return live?.error || "PlazCode could not reach the running app. Check the app and its browser connection, then try Start again.";
-    if(live.profile_required)return "Open PlazCode and choose a signed-in profile or Guest before starting the agent.";
+    if(live.profile_required)return "Open PlazCode and choose a profile before starting the agent.";
     if(requireTransport && live.connected!==true)return "The PlazCode app answered, but the command bridge is still reconnecting. Wait for it to connect, then try Start again.";
     if(activeEngine()==="local")return live.local_connected===true ? "" : "The app is open, but AgentScript is not connected. Choose a workspace in PlazCode before starting the agent.";
     if(live.roblox_connected===true)return "";

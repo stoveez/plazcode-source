@@ -1926,5 +1926,15 @@
   "Ask a PlazCode owner to reset your password. When they approve it, PlazCode asks you for a new password on this computer.": "Попросите владельца PlazCode сбросить пароль. После одобрения PlazCode попросит новый пароль на этом компьютере.",
   "Note for the owner (optional)": "Сообщение владельцу (необязательно)",
   "For example your Discord name": "Например, ваш ник в Discord",
-  "Send reset request": "Отправить запрос"
+  "Send reset request": "Отправить запрос",
+  "Profile": "Профиль",
+  "Local profiles": "Локальные профили",
+  "Choose a profile": "Выберите профиль",
+  "Profile name": "Имя профиля",
+  "Switch profile": "Сменить профиль",
+  "Settings, skills and memory are saved on this computer.": "Настройки, навыки и память сохраняются на этом компьютере.",
+  "Saved on this computer": "Сохранено на этом компьютере",
+  "Switching profiles stops current tools.": "При смене профиля текущие инструменты останавливаются.",
+  "The Workshop token clears when you lock, switch profiles, or quit PlazCode.": "Токен Workshop удаляется при блокировке доступа, смене профиля или выходе из PlazCode.",
+  "Workshop Owner Token": "Токен владельца Workshop"
 }

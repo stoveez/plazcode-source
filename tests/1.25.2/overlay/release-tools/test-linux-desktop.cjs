@@ -47,31 +47,24 @@ const waitFor=async(fn,label)=>{for(let i=0;i<150;i++){if(await fn())return;awai
   await page.locator('#nxSplash').waitFor({state:'hidden',timeout:30000});
   assert.equal(new URL(page.url()).hash,'');
   assert.equal((await call('/api/desktop/browser-session',{ticket},false)).status,401,'ticket cannot be reused');
-  const profileGate=await page.locator('#profileSignIn').isVisible();
-  if(profileGate){
-    assert.equal(desktopNavigations,1,'fresh locked window must not reload and replay the startup intro');
-    assert.equal(await page.locator('.app').evaluate(node=>getComputedStyle(node).visibility),'hidden','desktop must not flash behind the sign-in crossfade');
-    assert.equal(await page.locator('#profileCreate').isVisible(),true);
-    const denied=await fetch('http://127.0.0.1:3000/api/preferences',{headers:{Authorization:'Bearer '+key}});assert.equal(denied.status,423,'locked desktop cannot expose profile preferences');
-    assert.equal((await fetch('http://127.0.0.1:3000/api/connections',{headers:{Authorization:'Bearer '+key}})).status,423,'locked desktop cannot expose saved app connections');assert.equal((await call('/api/connections/setup',{id:'godot',consent:true})).status,423,'locked desktop cannot change app connections');
-    assert.equal(await page.locator('.app').evaluate(node=>node.inert),true);
-  }else{
+  assert.equal(await page.locator('#profileSignIn').count(),0,'desktop opens without a sign-in gate');
+  assert(desktopNavigations <= 2,'a new desktop window may reload once for its profile storage');
+  const portal=await (await fetch('http://127.0.0.1:3000/api/desktop/profiles',{headers:{Authorization:'Bearer '+key}})).json();
+  const settingsFile=path.join(config,'PlazCode','profiles',portal.active.id,'plazcode-settings.json');
   await page.evaluate(()=>PlazCodeDesktop.go('settings','general'));
   await page.locator('#desktopApprovalMode').waitFor({state:'attached'});
   await page.evaluate(()=>{const card=document.querySelector('#desktopApprovalMode').closest('details');if(card)card.open=true;});
   for(const mode of ['ask','bypass','auto']){
    const wrapper=page.locator('#desktopApprovalMode').locator('xpath=..');
    await wrapper.locator('.pc-effort-trigger').click();await wrapper.locator('[data-value="'+mode+'"]').click();
-   await waitFor(()=>JSON.parse(fs.readFileSync(path.join(install,'plazcode-settings.json'),'utf8')).rsApprovalMode===mode,'mode persists to real disk');
+   await waitFor(()=>JSON.parse(fs.readFileSync(settingsFile,'utf8')).rsApprovalMode===mode,'mode persists to real disk');
   }
   await page.reload();await page.locator('#nxSplash').waitFor({state:'hidden',timeout:30000});
   await page.evaluate(()=>PlazCodeDesktop.go('settings','general'));
   assert.equal(await page.locator('#desktopApprovalMode').inputValue(),'auto');
-  }
   // Apps & servers, real page against the real app: Godot from "Not set up" through Allow, a refused folder, a picked project and Disconnect.
   // GODOT_PATH points at a stand-in file, so the editor counts as found; the helper itself may or may not start on this machine.
   assert.equal((await fetch('http://127.0.0.1:3000/api/connections',{})).status,401,'the connection report needs the pairing key');
-  if(profileGate){await page.locator('#profileGuest').click();await page.locator('#profileSignIn').waitFor({state:'hidden',timeout:30000});}
   await page.waitForFunction(()=>typeof PlazCodeDesktop==='object'&&!document.querySelector('.app').inert,null,{timeout:30000});
   await page.evaluate(()=>PlazCodeDesktop.go('mcp'));
   // PLAZCODE_SHOTS=<folder>: real screenshots of the running app's Apps & servers page for the owner.
@@ -154,7 +147,7 @@ const waitFor=async(fn,label)=>{for(let i=0;i<150;i++){if(await fn())return;awai
   // and nothing about a real Blockbench.
   {
    const vm=require('vm'),first=await (await fetch('http://127.0.0.1:3000/api/status',{headers:{Authorization:'Bearer '+key}})).json();
-   // Requests carry the signed-in profile's value, as the extension's do.
+   // Requests carry the active profile epoch, as the extension's do.
    const headers={Authorization:'Bearer '+key,'Content-Type':'application/json',Origin:'http://127.0.0.1:3000',...(first.profile&&first.profile.epoch?{'X-PlazCode-Profile':first.profile.epoch}:{})};
    const get=async route=>(await fetch('http://127.0.0.1:3000'+route,{headers})).json(),post=async(route,body)=>(await fetch('http://127.0.0.1:3000'+route,{method:'POST',headers,body:JSON.stringify(body)})).json();
    const card=async()=>{const all=await get('/api/connections');if(!all.apps)throw new Error('connections reply: '+JSON.stringify(all).slice(0,300));return all.apps.find(app=>app.id==='blockbench');};
@@ -202,7 +195,7 @@ const waitFor=async(fn,label)=>{for(let i=0;i<150;i++){if(await fn())return;awai
     assert.notEqual(/WORD = "([0-9a-f]{64})"/.exec(fs.readFileSync(helper,'utf8'))[1],word,'a new Allow makes a new pairing word');assert.equal(await knock(word),false);
     console.log('Blockbench app way against the real app: Allow, helper file, pairing, real actions through the helper connection, Disconnect kills the word (stand-in Blockbench)');
    }finally{box.__plugin&&box.__plugin.onunload();}
-   // Left allowed on purpose: the sign-out check at the end must cut helpers off and sign-in must bring the word back.
+   // Left allowed on purpose: switching away must cut helpers off and switching back must bring the word back.
    globalThis.__blockbenchLeft={headers,file:helperFiles()[0],knock};
   }
   // Figma: the real PlazCode app, its real helper connection and its real helper files. The files run in a real browser page
@@ -276,7 +269,7 @@ const waitFor=async(fn,label)=>{for(let i=0;i<150;i++){if(await fn())return;awai
   }
   assert.equal((await call('/api/show',{})).status,200);await waitFor(()=>launch().length===2,'relaunch shows real Linux desktop');
   assert.notEqual(launch()[1],url,'every launch uses a fresh ticket');
-  if(process.env.PLAZCODE_UI_PREVIEW_DIR&&!profileGate){fs.mkdirSync(process.env.PLAZCODE_UI_PREVIEW_DIR,{recursive:true});await page.evaluate(()=>{document.querySelector('#desktopApprovalMode').closest('details').open=true;});await page.locator('#desktopApprovalMode').locator('xpath=..').locator('.pc-effort-trigger').click();await page.screenshot({path:path.join(process.env.PLAZCODE_UI_PREVIEW_DIR,'plazcode-linux-native-settings.png')});}
+  if(process.env.PLAZCODE_UI_PREVIEW_DIR){fs.mkdirSync(process.env.PLAZCODE_UI_PREVIEW_DIR,{recursive:true});await page.evaluate(()=>{document.querySelector('#desktopApprovalMode').closest('details').open=true;});await page.locator('#desktopApprovalMode').locator('xpath=..').locator('.pc-effort-trigger').click();await page.screenshot({path:path.join(process.env.PLAZCODE_UI_PREVIEW_DIR,'plazcode-linux-native-settings.png')});}
   assert.deepEqual(errors,[]);
   {
    // 1.25.2 (owner: PlazCode on macOS 10.15 Catalina): the same running app as Catalina's Safari 15.6 would draw it,
@@ -288,7 +281,7 @@ const waitFor=async(fn,label)=>{for(let i=0;i<150;i++){if(await fn())return;awai
    const views=['home','settings','mcp','skills','toolkit','appearance','updates','templates','explorer','guides'];
    const look=async(p,view)=>{await p.evaluate(v=>PlazCodeDesktop.go(v),view);await p.waitForTimeout(400);return p.evaluate(survey);};
    const oldContext=await browser.newContext({viewport:{width:1440,height:1000},storageState:await page.context().storageState()}),old=await oldContext.newPage(),oldErrors=[];old.on('pageerror',error=>oldErrors.push(error.message));
-   const boot=await page.evaluate(()=>sessionStorage.getItem('plazcode-linux-desktop'));assert(boot,'the signed-in window keeps its session');
+   const boot=await page.evaluate(()=>sessionStorage.getItem('plazcode-linux-desktop'));assert(boot,'the desktop window keeps its bridge session');
    await old.addInitScript(pretendOld);await old.addInitScript(value=>sessionStorage.setItem('plazcode-linux-desktop',value),boot);await old.goto('http://127.0.0.1:3000/desktop-ui');await old.locator('#nxSplash').waitFor({state:'hidden',timeout:30000});
    await old.waitForFunction(()=>typeof PlazCodeDesktop==='object'&&!document.querySelector('.app').inert,null,{timeout:30000});
    assert.equal(await old.evaluate(()=>typeof window.__plazcodeColorMixFallback),'function','the old-engine path is active');
@@ -304,19 +297,19 @@ const waitFor=async(fn,label)=>{for(let i=0;i<150;i++){if(await fn())return;awai
    console.log('Old Safari (macOS 10.15): '+views.length+' pages, '+compared+' drawn parts compared, every background and text kept, no script errors');
   }
   const menuFile=path.join(home,'.local/share/applications/plazcode.desktop'),loginFile=path.join(config,'autostart/plazcode.desktop');
-  // Requests from here on carry the signed-in profile's value, as the page's own requests do.
-  const signedIn=async()=>{const epoch=((await (await fetch('http://127.0.0.1:3000/api/status',{headers:{Authorization:'Bearer '+key}})).json()).profile||{}).epoch;return {Authorization:'Bearer '+key,'Content-Type':'application/json',Origin:'http://127.0.0.1:3000',...(epoch?{'X-PlazCode-Profile':epoch}:{})};};
-  const setup=async body=>fetch('http://127.0.0.1:3000/api/connections/setup',{method:'POST',headers:await signedIn(),body:JSON.stringify(body)});
+  // Requests from here on carry the active profile epoch, as the page's own requests do.
+  const profileHeaders=async()=>{const epoch=((await (await fetch('http://127.0.0.1:3000/api/status',{headers:{Authorization:'Bearer '+key}})).json()).profile||{}).epoch;return {Authorization:'Bearer '+key,'Content-Type':'application/json',Origin:'http://127.0.0.1:3000',...(epoch?{'X-PlazCode-Profile':epoch}:{})};};
+  const setup=async body=>fetch('http://127.0.0.1:3000/api/connections/setup',{method:'POST',headers:await profileHeaders(),body:JSON.stringify(body)});
   {
    // 1.25.2 (Linux rework): the two "Get started" cards against the real app, clicked through the real page.
    // The real extension connected earlier in this test (Blockbench), so the browser card is already done: it stays
    // Ready from then on. Its steps are driven through the app's own setup route; the page shows them.
    // 1.25.2: Linux checks for updates now. Until the first Linux release is published its feed does not exist,
    // which is reported as "no update", never as an update error over the page.
-   const updates=await(await fetch('http://127.0.0.1:3000/api/desktop/update',{headers:await signedIn()})).json();
+   const updates=await(await fetch('http://127.0.0.1:3000/api/desktop/update',{headers:await profileHeaders()})).json();
    assert(!updates.error,'no update error on Linux: '+JSON.stringify(updates).slice(0,300));
    assert.equal(await page.locator('#updateOverlay').isVisible(),false,'no update window over the page');
-   const report=async()=>{const all=await(await fetch('http://127.0.0.1:3000/api/connections',{headers:await signedIn()})).json();if(!all.apps)throw new Error('connections reply: '+JSON.stringify(all).slice(0,300));return all.apps;};
+   const report=async()=>{const all=await(await fetch('http://127.0.0.1:3000/api/connections',{headers:await profileHeaders()})).json();if(!all.apps)throw new Error('connections reply: '+JSON.stringify(all).slice(0,300));return all.apps;};
    const card=async id=>(await report()).find(app=>app.id===id);
    assert.equal((await card('browser')).group,'start');
    assert.equal((await card('computer')).state,'setting_up');
@@ -407,16 +400,16 @@ const waitFor=async(fn,label)=>{for(let i=0;i<150;i++){if(await fn())return;awai
     assert.match((await control({action:'stop'})).error,/Not available/);
    }
   }
-  if(profileGate&&globalThis.__blockbenchLeft){
-   // Each profile has its own Blockbench choices. Signed out, the app accepts no helper at all; signed in again, the same helper file works.
-   const {headers,file,knock}=globalThis.__blockbenchLeft,word=/WORD = "([0-9a-f]{64})"/.exec(fs.readFileSync(file,'utf8'))[1];
-   const profiles=async body=>fetch('http://127.0.0.1:3000/api/desktop/profiles',{method:'POST',headers,body:JSON.stringify(body)});
-   assert.equal(await knock(word),true,'the helper file\'s word works while its profile is signed in');
-   assert.equal((await profiles({action:'logout'})).status,200,'sign out');
-   assert.equal(await knock(word),false,'a signed-out PlazCode accepts no helper');
-   assert.equal((await profiles({action:'guest'})).status,200,'sign in again');
-   await waitFor(()=>knock(word),'the same helper file works again after signing in');
-   console.log('Blockbench follows the signed-in profile: no helper while signed out, same helper file after signing in again');
+  if(globalThis.__blockbenchLeft){
+   // A helper paired to one local profile cannot connect while another profile is active.
+   const {file,knock}=globalThis.__blockbenchLeft,word=/WORD = "([0-9a-f]{64})"/.exec(fs.readFileSync(file,'utf8'))[1];
+   const change=async body=>fetch('http://127.0.0.1:3000/api/desktop/profiles',{method:'POST',headers:await profileHeaders(),body:JSON.stringify(body)});
+   assert.equal(await knock(word),true,'the helper works in its original profile');
+   assert.equal((await change({action:'create',name:'Other local profile'})).status,200);
+   assert.equal(await knock(word),false,'another profile rejects the old helper');
+   assert.equal((await change({action:'switch',id:portal.active.id})).status,200);
+   await waitFor(()=>knock(word),'the original profile restores its helper');
+   console.log('Blockbench pairing stays with its local profile when switching away and back');
   }
   {
    // 1.25.2 (Linux rework): Move to my home folder. The copy is checked, added to the app menu and started; it waits
@@ -433,6 +426,6 @@ const waitFor=async(fn,label)=>{for(let i=0;i<150;i++){if(await fn())return;awai
    await waitFor(async()=>{try{await fetch('http://127.0.0.1:3000/desktop-start');return false;}catch{return true;}},'Quit closes the home copy');
    console.log('Move to the home folder against the real app: copied with settings, checked, app menu updated, reopened from ~/PlazCode, Quit');
   }
-  console.log('PASS real Linux desktop launch, authenticated single-use browser bootstrap, wrong-origin/replay rejection, profile gate incl. locked app connections (or legacy settings save/reload), Apps & servers page against the real app (Godot: Allow, refused folder, picked project, Disconnect; Blender in the background when a real Blender is named), official download page, reopen and Quit.');
- }finally{try{require('node:child_process').execFileSync('pkill',['-f',path.join(home,'PlazCode','PlazCode')]);}catch{}if(browser)await browser.close();if(agent.exitCode===null){agent.kill('SIGTERM');await new Promise(resolve=>agent.once('exit',resolve));}fs.closeSync(log);fs.rmSync(temp,{recursive:true,force:true});}
+  console.log('PASS real Linux desktop launch, authenticated single-use browser bootstrap, wrong-origin/replay rejection, automatic local profile startup and settings save/reload, Apps & servers page against the real app (Godot: Allow, refused folder, picked project, Disconnect; Blender in the background when a real Blender is named), official download page, reopen and Quit.');
+ }finally{openupm.close();try{require('node:child_process').execFileSync('pkill',['-f',path.join(home,'PlazCode','PlazCode')]);}catch{}if(browser)await browser.close();if(agent.exitCode===null){agent.kill('SIGTERM');await new Promise(resolve=>agent.once('exit',resolve));}fs.closeSync(log);fs.rmSync(temp,{recursive:true,force:true});}
 })().catch(error=>{console.error(error);process.exitCode=1;});
