@@ -9,6 +9,7 @@
 - An interrupted browser profile switch can now resume without erasing the previous profile’s saved settings.
 - Opening Guest first keeps earlier browser settings available for the original profile.
 - A failed background update check no longer covers the workspace at startup.
+- The Linux updater now recognizes when PlazCode has already closed, so it can continue installing.
 
 ***🧪 What was checked***
 - Tested the Linux upgrade, profile switching and restart with saved data from an older version.

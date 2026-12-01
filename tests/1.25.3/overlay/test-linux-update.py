@@ -44,6 +44,15 @@ def tar_of(folder, extra=None):
 
 with tempfile.TemporaryDirectory(prefix='plazcode-linux-update-') as temp:
     temp = Path(temp)
+    # If the process disappears after the stat file is opened, a missing
+    # state must not be mistaken for a still-running PlazCode.
+    stat = temp / 'stat'
+    alive = helper.read_text().split('alive(){', 1)[1].split('\nrunning_here()', 1)[0]
+    probe = 'set -euo pipefail\nalive(){' + alive.replace('/proc/$1/stat', '$1') + '\nalive "$1"'
+    for content, expected in [('123 (PlazCode ) test) S 1\n', 0), ('123 (PlazCode) Z 1\n', 1), ('', 1)]:
+        stat.write_text(content)
+        assert subprocess.run(['bash', '-c', probe, 'probe', str(stat)]).returncode == expected, content
+
     home = temp / 'home'; root = home / 'PlazCode'; home.mkdir()
     make_install(root)
     # Your files: settings next to the program and a skills folder. They must survive every update.

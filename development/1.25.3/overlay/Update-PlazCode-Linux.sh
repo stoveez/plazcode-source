@@ -44,7 +44,13 @@ installednative=$("$root/PlazCode" --version 2>/dev/null | awk '{print $NF}' || 
 [[ ! "$installednative" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$(version_order "$installednative" "$nativeversion")" != 1 ]] || { echo 'Refusing to install an older PlazCode. Installation unchanged.' >&2; exit 4; }
 [[ "$(version_order "$nativeversion" "$version")" != 1 ]] || exit 4
 # A process that has finished but was not collected by its parent yet ("zombie") counts as closed.
-alive(){ [[ -r "/proc/$1/stat" ]] && [[ "$(sed 's/^.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f1)" != Z ]]; }
+alive(){
+ local stat state
+ IFS= read -r stat 2>/dev/null < "/proc/$1/stat" || return 1
+ state=${stat##*) }
+ state=${state%% *}
+ [[ -n "$state" && "$state" != Z ]]
+}
 running_here(){ local exe; for proc in /proc/[0-9]*; do exe=$(readlink "$proc/exe" 2>/dev/null || true); [[ "$exe" == "$root/PlazCode" ]] && alive "${proc#/proc/}" && echo "${proc#/proc/}"; done; return 0; }
 was_running=0
 if [[ "$pid" != 0 ]]; then
