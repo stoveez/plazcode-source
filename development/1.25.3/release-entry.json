@@ -1,0 +1,46 @@
+{
+  "version": "1.25.3",
+  "title": "Local profiles and safer upgrades",
+  "summary": "PlazCode now opens straight into a local profile, with your existing work saved on this computer.",
+  "added": [
+    "**Local profiles:** open PlazCode without signing in. Create or switch profiles from Home → Profile.",
+    "**Upgrade on the same device:** existing profiles, including Guest, keep their settings, skills, memory, history, and pictures. Cloud-only data is outside the migration."
+  ],
+  "improved": [],
+  "fixed": [
+    "An interrupted browser profile switch can now resume without erasing the previous profile’s saved settings.",
+    "Opening Guest first keeps earlier browser settings available for the original profile.",
+    "A failed background update check no longer covers the workspace at startup."
+  ],
+  "notes": [
+    "Tested the Linux upgrade, profile switching and restart with saved data from an older version.",
+    "Windows is unsigned and Mac is not notarized. Your computer may ask you to confirm opening the app."
+  ],
+  "github": {
+    "summary": "***PlazCode now opens straight into a local profile, with your existing work saved on this computer.***",
+    "sections": [
+      {
+        "title": "✨ What's new",
+        "items": [
+          "**Local profiles:** open PlazCode without signing in. Create or switch profiles from Home → Profile.",
+          "**Upgrade on the same device:** existing profiles, including Guest, keep their settings, skills, memory, history, and pictures. Cloud-only data is outside the migration."
+        ]
+      },
+      {
+        "title": "🛠️ What's fixed",
+        "items": [
+          "An interrupted browser profile switch can now resume without erasing the previous profile’s saved settings.",
+          "Opening Guest first keeps earlier browser settings available for the original profile.",
+          "A failed background update check no longer covers the workspace at startup."
+        ]
+      },
+      {
+        "title": "🧪 What was checked",
+        "items": [
+          "Tested the Linux upgrade, profile switching and restart with saved data from an older version.",
+          "Windows is unsigned and Mac is not notarized. Your computer may ask you to confirm opening the app."
+        ]
+      }
+    ]
+  }
+}

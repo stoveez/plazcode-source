@@ -4,7 +4,7 @@ updated: 2026-10-28
 ---
 # Releasing
 
-**Current (2026-11-28): 1.25.1 published** (record at the bottom). Previous: 1.25.0 published (see its record at the bottom). Previous: 1.24.36 (validation 44936501888 on `137838e6`, publish 44941406099 from `release/1.24.36-publish`, pin commit `11798940`). The next version needs the new-version checklist. The steps below were written for 1.24.30: read every `1.24.30` in them as the current version.
+**Current, 2026-12-01:** 1.25.2 is published. The 1.25.3 candidate is prepared locally on `claude/plazcode-dev` for validation and owner approval. See `docs/NOW.md`. Older entries below are historical.
 
 Official releases live in the public repo `stoveez/PlazCode`, branch `main`: only zips and the feeds. They are prepared and published from the private repo, branch `release/1.24.30-publish`, by the workflow `publish-1.24.30.yml`. Nothing is rebuilt at publish time. Private `main` is the old line and is not used for releases.
 
