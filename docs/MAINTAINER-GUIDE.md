@@ -1,6 +1,6 @@
 # PlazCode maintainer guide
 
-**Current, 2026-12-01:** 1.25.2 is published. The 1.25.3 candidate is prepared locally on `claude/plazcode-dev` for validation and owner approval. See `docs/NOW.md`. Older entries below are historical.
+**Current, 2026-12-02:** 1.25.3 published. Validation 46715988184 on `11009de`; publish run 46831830727. Start with `docs/NOW.md`. Older entries below are historical.
 
 For any AI (Codex, Claude Code or another) or person who works on PlazCode. Read this whole file before changing anything. The short rules are in `AGENTS.md` / `CLAUDE.md`; this file explains everything behind them.
 
