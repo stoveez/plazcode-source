@@ -1,9 +1,57 @@
 {
-  "version": "1.24.31",
-  "desktop_version": "1.24.31",
-  "url": "https://raw.githubusercontent.com/stoveez/PlazCode/main/PlazCode-macOS-1.24.31.zip",
-  "sha256": "77b99c260a04956bc3a002d2be5e1b351ed83cca2e4bd530872587962e7b687b",
+  "version": "1.25.3",
+  "desktop_version": "1.25.3",
+  "url": "https://raw.githubusercontent.com/stoveez/PlazCode/main/PlazCode-macOS-1.25.3.zip",
+  "sha256": "8725637a3449dace1024a2bc6a83bad61f24439e485fa66906f8add224416472",
   "release_notes": [
+    {
+      "version": "1.25.3",
+      "title": "Local profiles and safer upgrades",
+      "summary": "PlazCode now opens straight into a local profile, with your existing work saved on this computer.",
+      "added": [
+        "**Local profiles:** open PlazCode without signing in. Create or switch profiles from Home → Profile.",
+        "**Upgrade on the same device:** existing profiles, including Guest, keep their settings, skills, memory, history, and pictures. Cloud-only data is outside the migration."
+      ],
+      "improved": [],
+      "fixed": [
+        "An interrupted browser profile switch can now resume without erasing the previous profile’s saved settings.",
+        "Opening Guest first keeps earlier browser settings available for the original profile.",
+        "A failed background update check no longer covers the workspace at startup.",
+        "The Linux updater now recognizes when PlazCode has already closed, so it can continue installing."
+      ],
+      "notes": [
+        "Tested the Linux upgrade, profile switching and restart with saved data from an older version.",
+        "Windows is unsigned and Mac is not notarized. Your computer may ask you to confirm opening the app."
+      ],
+      "github": {
+        "summary": "***PlazCode now opens straight into a local profile, with your existing work saved on this computer.***",
+        "sections": [
+          {
+            "title": "✨ What's new",
+            "items": [
+              "**Local profiles:** open PlazCode without signing in. Create or switch profiles from Home → Profile.",
+              "**Upgrade on the same device:** existing profiles, including Guest, keep their settings, skills, memory, history, and pictures. Cloud-only data is outside the migration."
+            ]
+          },
+          {
+            "title": "🛠️ What's fixed",
+            "items": [
+              "An interrupted browser profile switch can now resume without erasing the previous profile’s saved settings.",
+              "Opening Guest first keeps earlier browser settings available for the original profile.",
+              "A failed background update check no longer covers the workspace at startup.",
+              "The Linux updater now recognizes when PlazCode has already closed, so it can continue installing."
+            ]
+          },
+          {
+            "title": "🧪 What was checked",
+            "items": [
+              "Tested the Linux upgrade, profile switching and restart with saved data from an older version.",
+              "Windows is unsigned and Mac is not notarized. Your computer may ask you to confirm opening the app."
+            ]
+          }
+        ]
+      }
+    },
     {
       "version": "1.24.31",
       "title": "Startup, sign-in and ChatGPT fixes",
@@ -214,48 +262,10 @@
           }
         ]
       }
-    },
-    {
-      "version": "1.24.20",
-      "title": "ClickUp Ask Brain connects again",
-      "summary": "Fixes Start Agent on ClickUp's Ask Brain, which used to stop right after the AI's first reply and never finish connecting. Nothing else changes.",
-      "added": [],
-      "improved": [],
-      "fixed": [
-        "Start Agent now finishes connecting in a new ClickUp Ask Brain chat. Before, PlazCode stopped about a second after Brain's first reply, the bar said \"Not connected to this chat yet\", and the rest of the setup was never sent.",
-        "Why it happened: ClickUp changes the page address as soon as a new chat gets its first message, and PlazCode took that for a different chat. It now treats it as the same chat.",
-        "Everything else is unchanged: other AI sites, ClickUp agent chats, and your settings, memory and connections."
-      ],
-      "notes": [
-        "Tried on a real ClickUp Ask Brain chat in AgentScript mode: all five setup steps went through and PlazCode reported it was ready. Before the fix, the same test stopped after the first reply.",
-        "ClickUp agent chats and Firefox were not changed and were not tried on a live account. Automated tests on Windows, Mac and Linux must pass before this is published.",
-        "The Windows app is unsigned and the Mac app is not notarized, as in earlier versions. Your computer may ask you to confirm opening it."
-      ],
-      "github": {
-        "summary": "Fixes Start Agent on ClickUp's Ask Brain, which stopped right after the AI's first reply and never finished connecting.",
-        "sections": [
-          {
-            "title": "🛠️ What's fixed",
-            "items": [
-              "Start Agent now finishes connecting in a new ClickUp Ask Brain chat. Before, it stopped a second after Brain's first reply and said \"Not connected to this chat yet\".",
-              "ClickUp changes the page address when a new chat gets its first message, and PlazCode mistook that for a different chat. It now knows it is the same chat.",
-              "Nothing else changes: other AI sites, ClickUp agent chats, and your settings, memory and connections stay as they were."
-            ]
-          },
-          {
-            "title": "🧪 What was checked",
-            "items": [
-              "Tried on a real ClickUp Ask Brain chat: all five setup steps went through and PlazCode said it was ready. The same test failed before the fix.",
-              "ClickUp agent chats and Firefox were not changed and not tried on a live account.",
-              "The Windows app is unsigned and the Mac app is not notarized, as before. Your computer may ask you to confirm opening it."
-            ]
-          }
-        ]
-      }
     }
   ],
   "security": {
-    "payload": "{\"schema\":1,\"kind\":\"update\",\"channel\":\"release\",\"version\":\"1.24.31\",\"platform\":\"macos\",\"sha256\":\"77b99c260a04956bc3a002d2be5e1b351ed83cca2e4bd530872587962e7b687b\"}",
-    "signature": "f11253300e505fbce7818bccaffe1ceb32c2e42278b11a92de81e5a22e665651b98b8a32be079318183aa6274719692429ed239be6807f34235c4f4af2e4af07"
+    "payload": "{\"schema\":1,\"kind\":\"update\",\"channel\":\"release\",\"version\":\"1.25.3\",\"platform\":\"macos\",\"sha256\":\"8725637a3449dace1024a2bc6a83bad61f24439e485fa66906f8add224416472\"}",
+    "signature": "a5f165a3c8a47ccaaf1859c0fa1278f110b891bf6e366f274eaa1a7c63654c8e65a7ab87d5f8c23631a1e15f8b90ad06c58998896c395b5b6c2146a63ec07103"
   }
 }

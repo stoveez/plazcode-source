@@ -1,0 +1,5 @@
+
+Algorithm : SHA256
+Hash      : BA61854CBCCB7E291453F1E7A567ABA87A90A6C2FFA93DBE029E82822A86F122
+Path      : D:\a\plazcode-source\plazcode-source\build-src-1.25.3\PlazCode\PlazCode.exe
+

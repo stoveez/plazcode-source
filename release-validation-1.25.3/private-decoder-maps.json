@@ -1,0 +1,25 @@
+{
+  "version": "1.25.3",
+  "validated_sha": "11009de7cfc15f1de55833e5a9e99efe4c35b674",
+  "validation_run": "46715988184",
+  "files": [
+    {
+      "platform": "Windows",
+      "file": "PlazCode-1.25.3-Windows-private-maps.encrypted.json",
+      "bytes": 10481057,
+      "sha256": "5245138c77fc534dbfb96998c7da2ae5bb88b3f41e0544e104bc2794090bce2c"
+    },
+    {
+      "platform": "macOS",
+      "file": "PlazCode-1.25.3-Darwin-private-maps.encrypted.json",
+      "bytes": 10480765,
+      "sha256": "6b877bd4f3642d984945845ec7423200ec1bff2561d2516c3248aa29d35077f3"
+    },
+    {
+      "platform": "Linux",
+      "file": "PlazCode-1.25.3-Linux-private-maps.encrypted.json",
+      "bytes": 10480765,
+      "sha256": "b6c28fd156c96dede1a5c9cee22fc6bb4b5ff379348385b0a2ddbc4851b2f610"
+    }
+  ]
+}
