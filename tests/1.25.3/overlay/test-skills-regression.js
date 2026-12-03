@@ -39,7 +39,13 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{JSDOM}=require
   field('list').querySelector('button').click();await flush();
   assert.equal(field('editor-text').readOnly,true);
   assert.equal(field('delete').hidden,true);
+  assert.equal(field('add-files').disabled,true);
+  field('add-files').click();
+  assert.equal(field('add-file-modal').hidden,true);
+  assert.equal(field('save-file').disabled,true);
   field('new').click();
+  assert.equal(field('add-files').disabled,true,'a new skill must be saved first');
+  assert.equal(field('save-file').disabled,false);
   field('title').value='Custom copy';
   field('steps').value='Adapt to current project';
   field('confirmed').checked=false;
@@ -48,6 +54,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{JSDOM}=require
   assert.equal(stored.at(-1).title,'Custom copy');
   assert.equal(stored.at(-1).confirmed,false);
   assert.equal(stored.at(-1).enabled,true);
+  assert.equal(field('add-files').disabled,false);
+  field('add-files').click();
+  assert.equal(field('add-file-modal').hidden,false);
   console.log('PASS skill persistence form, project adaptation, public scope removal, and read-only starter isolation.');
  }finally{w.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

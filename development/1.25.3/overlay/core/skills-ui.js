@@ -596,6 +596,9 @@ const PlazCodeSkillsUI=(()=>{
    const ta=find('editor-text');
    ta.value=file?file.text:'';
    ta.readOnly=readOnly;
+   find('add-files').disabled=!current||readOnly;
+   find('save-file').disabled=readOnly;
+   find('save').disabled=readOnly;
    renderTelemetry();
    renderValidation(null);
   }
@@ -655,7 +658,7 @@ const PlazCodeSkillsUI=(()=>{
      openTabs=wbFiles.map(f=>f.path);
      activeFile=wbFiles.find(f=>f.path.toUpperCase()==='SKILL.MD')?.path||wbFiles[0].path;
     }
-    readOnly=Boolean(res?.read_only);
+    readOnly=starter(skill)||Boolean(res?.read_only);
     if(res?.folder_path){find('folder-path').textContent=res.folder_path;find('folder-path').title=res.folder_path;}
     renderTabs();loadActiveBuffer();
     if(res?.validation)renderValidation(res.validation);
@@ -828,7 +831,7 @@ const PlazCodeSkillsUI=(()=>{
   find('preview-close').onclick=()=>{find('preview-modal').hidden=true;};
   find('preview-copy').onclick=run(async()=>{await navigator.clipboard.writeText(find('preview-body').textContent||'');status('Verbatim agent payload copied.');});
 
-  find('add-files').onclick=()=>{if(!current)throw Error('Save the skill first before adding extra files.');if(readOnly)throw Error('Starter skills are read-only.');find('add-file-path').value='references/';find('add-file-content').value='';find('add-file-modal').hidden=false;};
+  find('add-files').onclick=()=>{if(!current||readOnly)return;find('add-file-path').value='references/';find('add-file-content').value='';find('add-file-modal').hidden=false;};
   find('add-file-close').onclick=()=>{find('add-file-modal').hidden=true;};
   find('add-file-picker').onchange=run(async()=>{
    const files=[...(find('add-file-picker').files||[])];if(!files.length||!current)return;
