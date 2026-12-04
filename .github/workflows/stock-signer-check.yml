@@ -1,0 +1,38 @@
+name: Stock 1.25.3 signer identity
+on:
+  push:
+    branches: [signer-check/stock-1253]
+    paths: [.github/workflows/stock-signer-check.yml]
+permissions: {}
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - shell: 'node {0}'
+        env:
+          SIGNER: ${{ secrets.PLAZCODE_RELEASE_SIGNING_KEY }}
+        run: |
+          const crypto = require('node:crypto');
+          const input = (process.env.SIGNER || '').trim();
+          let result = 'missing';
+          if (input) {
+            try {
+              let key;
+              if (input.startsWith('ed25519-seed:')) {
+                const seed = input.slice('ed25519-seed:'.length);
+                if (!/^[0-9a-f]{64}$/i.test(seed)) throw Error();
+                key = crypto.createPrivateKey({
+                  key: Buffer.from('302e020100300506032b657004220420' + seed, 'hex'),
+                  format: 'der', type: 'pkcs8'
+                });
+              } else {
+                key = crypto.createPrivateKey(input);
+              }
+              if (key.asymmetricKeyType !== 'ed25519') throw Error();
+              const pub = crypto.createPublicKey(key).export({format:'der', type:'spki'});
+              result = pub.toString('hex') === '302a300506032b65700321004519a76aaab3ba7707be69ded5e2b4d1e0fac9db83abc27574b48ff75ab684f0' ? 'match' : 'mismatch';
+            } catch { result = 'malformed'; }
+          }
+          console.log(result);
+          process.exitCode = result === 'match' ? 0 : 1;
