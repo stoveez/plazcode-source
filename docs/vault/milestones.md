@@ -124,6 +124,9 @@ Full CI [41449512168](https://github.com/stoveez/plazcode-source/actions/runs/41
 
 # Finished work
 
+## 2026-12-05: 1.25.3 published
+DeepSeek shared send serialization and completion-based pacing for all programmatic calls. Validation 47513192498 (`f6cec3b`), publication 47572384106, packaged Mac lifetime/relaunch passed. No app signing or new end-user setup. User data stays editable; original affected live Studio/account setups were not tested.
+
 ## 2026-12-02: 1.25.3 published
 DeepSeek shared send serialization and completion-based pacing for all programmatic calls. Validation 46715988184 (`11009de`), publication 46831830727, packaged Mac lifetime/relaunch passed. No app signing or new end-user setup. User data stays editable; original affected live Studio/account setups were not tested.
 

@@ -304,3 +304,6 @@ Owner requested direct release. Full production validation and packaged Mac desk
 
 ## 1.24.30 (2026-12-02)
 Owner requested direct release. Full production validation and packaged Mac desktop lifetime gate passed; validated bytes were published without rebuilding. No separate test zips were delivered.
+
+## 1.24.30 (2026-12-05)
+Owner requested direct release. Full production validation and packaged Mac desktop lifetime gate passed; validated bytes were published without rebuilding. No separate test zips were delivered.
