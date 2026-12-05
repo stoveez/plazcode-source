@@ -1,0 +1,18 @@
+✨ **PlazCode 1.26.0**
+***PlazCode 1.26 fixes unavailable actions in the Skills editor on read-only starter skills and transitions future update signing.***
+
+***💡 Improvements***
+- Prepared the updater and extension trust chain for the PlazCode 1.26 signing transition.
+
+***🛠️ What's fixed***
+- Disabled unavailable edit actions in the Skills editor when viewing read-only starter skills.
+
+***🧪 What was checked***
+- All browser, Windows, Linux, and universal macOS validation gates passed.
+- Windows is unsigned and Mac is not notarized. Your computer may ask you to confirm opening the app.
+
+***📥 How to update***
+- Open PlazCode, or choose Updates → Update now.
+- Manual downloads: PlazCode-1.26.0.zip for Windows, PlazCode-macOS-1.26.0.zip for Mac, PlazCode-Linux-1.26.0.tar.gz for Linux, or PlazCode-Firefox-1.26.0.zip for Firefox.
+- Reload your extension and refresh your AI tabs. Firefox users: reload the temporary add-on after restarting Firefox.
+- Your settings, memory and connections are kept.

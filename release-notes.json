@@ -1,5 +1,44 @@
 [
   {
+    "version": "1.26.0",
+    "title": "Skills editor fix and signing transition",
+    "summary": "PlazCode 1.26 fixes unavailable actions in the Skills editor on read-only starter skills and transitions future update signing.",
+    "added": [],
+    "improved": [
+      "Prepared the updater and extension trust chain for the PlazCode 1.26 signing transition."
+    ],
+    "fixed": [
+      "Disabled unavailable edit actions in the Skills editor when viewing read-only starter skills."
+    ],
+    "notes": [
+      "Windows is unsigned and Mac is not notarized. Your computer may ask you to confirm opening the app."
+    ],
+    "github": {
+      "summary": "***PlazCode 1.26 fixes unavailable actions in the Skills editor on read-only starter skills and transitions future update signing.***",
+      "sections": [
+        {
+          "title": "💡 Improvements",
+          "items": [
+            "Prepared the updater and extension trust chain for the PlazCode 1.26 signing transition."
+          ]
+        },
+        {
+          "title": "🛠️ What's fixed",
+          "items": [
+            "Disabled unavailable edit actions in the Skills editor when viewing read-only starter skills."
+          ]
+        },
+        {
+          "title": "🧪 What was checked",
+          "items": [
+            "All browser, Windows, Linux, and universal macOS validation gates passed.",
+            "Windows is unsigned and Mac is not notarized. Your computer may ask you to confirm opening the app."
+          ]
+        }
+      ]
+    }
+  },
+  {
     "version": "1.25.3",
     "title": "Local profiles and safer upgrades",
     "summary": "PlazCode now opens straight into a local profile, with your existing work saved on this computer.",

@@ -1,9 +1,48 @@
 {
-  "version": "1.25.3",
-  "desktop_version": "1.25.3",
-  "url": "https://raw.githubusercontent.com/stoveez/PlazCode/main/PlazCode-macOS-1.25.3.zip",
-  "sha256": "8725637a3449dace1024a2bc6a83bad61f24439e485fa66906f8add224416472",
+  "version": "1.26.0",
+  "desktop_version": "1.26.0",
+  "url": "https://raw.githubusercontent.com/stoveez/PlazCode/main/PlazCode-macOS-1.26.0.zip",
+  "sha256": "829dde274e76ea1fe731151bd2343ee11ea93830476f34c15310e38761161aad",
   "release_notes": [
+    {
+      "version": "1.26.0",
+      "title": "Skills editor fix and signing transition",
+      "summary": "PlazCode 1.26 fixes unavailable actions in the Skills editor on read-only starter skills and transitions future update signing.",
+      "added": [],
+      "improved": [
+        "Prepared the updater and extension trust chain for the PlazCode 1.26 signing transition."
+      ],
+      "fixed": [
+        "Disabled unavailable edit actions in the Skills editor when viewing read-only starter skills."
+      ],
+      "notes": [
+        "Windows is unsigned and Mac is not notarized. Your computer may ask you to confirm opening the app."
+      ],
+      "github": {
+        "summary": "***PlazCode 1.26 fixes unavailable actions in the Skills editor on read-only starter skills and transitions future update signing.***",
+        "sections": [
+          {
+            "title": "💡 Improvements",
+            "items": [
+              "Prepared the updater and extension trust chain for the PlazCode 1.26 signing transition."
+            ]
+          },
+          {
+            "title": "🛠️ What's fixed",
+            "items": [
+              "Disabled unavailable edit actions in the Skills editor when viewing read-only starter skills."
+            ]
+          },
+          {
+            "title": "🧪 What was checked",
+            "items": [
+              "All browser, Windows, Linux, and universal macOS validation gates passed.",
+              "Windows is unsigned and Mac is not notarized. Your computer may ask you to confirm opening the app."
+            ]
+          }
+        ]
+      }
+    },
     {
       "version": "1.25.3",
       "title": "Local profiles and safer upgrades",
@@ -222,50 +261,10 @@
           }
         ]
       }
-    },
-    {
-      "version": "1.24.24",
-      "title": "Fewer limit errors and lower usage",
-      "summary": "Fixes the \"message exceeds your input limit\" error that stopped Claude in the middle of normal work, and makes PlazCode use noticeably less of your AI plan.",
-      "added": [],
-      "improved": [
-        "PlazCode uses less of your AI plan: the AI no longer has to look up each command before using it, Ultra mode no longer re-sends its whole skill pack with every request, and the extra reference PlazCode adds to a request is smaller.",
-        "When the AI saves a note to your vault, PlazCode no longer sends the whole vault summary straight back to it."
-      ],
-      "fixed": [
-        "Claude (and other sites) stopped with \"This message exceeds your 12000 character input limit\" even after a normal prompt. The extra notes PlazCode adds now always fit your limit: they are shortened, or wait for the next message. Command results themselves are never cut."
-      ],
-      "notes": [
-        "Your Input characters setting still works the same for everything you type.",
-        "The Windows app is unsigned and the Mac app is not notarized, as before. Your computer may ask you to confirm opening it."
-      ],
-      "github": {
-        "summary": "***Fewer limit errors, lower usage:*** fixes the input-limit error that stopped Claude mid-work, and PlazCode now uses less of your AI plan.",
-        "sections": [
-          {
-            "title": "🛠️ What's fixed",
-            "items": [
-              "Claude stopped with \"This message exceeds your 12000 character input limit\" even after a normal prompt. PlazCode's own extra notes now always fit your limit.",
-              "The AI no longer looks up each command before using it, which used extra messages.",
-              "Ultra mode no longer re-sends its whole skill pack with every request.",
-              "The extra reference added to each request is smaller, and vault saves are not echoed back to the AI."
-            ]
-          },
-          {
-            "title": "🧪 What was checked",
-            "items": [
-              "Full tests passed on Windows, Mac and Linux, including the Mac app.",
-              "The exact limit error from the report was recreated in a test and now fits the limit.",
-              "Command results are never cut; only PlazCode's own extra notes are shortened or wait.",
-              "The Windows app is unsigned and the Mac app is not notarized, as before. Your computer may ask you to confirm opening it."
-            ]
-          }
-        ]
-      }
     }
   ],
   "security": {
-    "payload": "{\"schema\":1,\"kind\":\"update\",\"channel\":\"release\",\"version\":\"1.25.3\",\"platform\":\"macos\",\"sha256\":\"8725637a3449dace1024a2bc6a83bad61f24439e485fa66906f8add224416472\"}",
-    "signature": "a5f165a3c8a47ccaaf1859c0fa1278f110b891bf6e366f274eaa1a7c63654c8e65a7ab87d5f8c23631a1e15f8b90ad06c58998896c395b5b6c2146a63ec07103"
+    "payload": "{\"schema\":1,\"kind\":\"update\",\"channel\":\"release\",\"version\":\"1.26.0\",\"platform\":\"macos\",\"sha256\":\"829dde274e76ea1fe731151bd2343ee11ea93830476f34c15310e38761161aad\"}",
+    "signature": "cfb49c85c6ecd1de1e7ef8d57aa1fdd4a24dc0ae0bf83364bee64e3c988451e933a8cf692058cc848b3f582e3f3ecd9626e74153a33e63d77b7e6cb377760e0b"
   }
 }

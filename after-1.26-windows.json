@@ -1,0 +1,270 @@
+{
+  "version": "1.26.0",
+  "desktop_version": "1.26.0",
+  "url": "https://raw.githubusercontent.com/stoveez/PlazCode/main/PlazCode-1.26.0.zip",
+  "sha256": "2d0f79a958a6b173ae2696df96485972948bb436d27be803e65c8db171dad3f4",
+  "release_notes": [
+    {
+      "version": "1.26.0",
+      "title": "Skills editor fix and signing transition",
+      "summary": "PlazCode 1.26 fixes unavailable actions in the Skills editor on read-only starter skills and transitions future update signing.",
+      "added": [],
+      "improved": [
+        "Prepared the updater and extension trust chain for the PlazCode 1.26 signing transition."
+      ],
+      "fixed": [
+        "Disabled unavailable edit actions in the Skills editor when viewing read-only starter skills."
+      ],
+      "notes": [
+        "Windows is unsigned and Mac is not notarized. Your computer may ask you to confirm opening the app."
+      ],
+      "github": {
+        "summary": "***PlazCode 1.26 fixes unavailable actions in the Skills editor on read-only starter skills and transitions future update signing.***",
+        "sections": [
+          {
+            "title": "💡 Improvements",
+            "items": [
+              "Prepared the updater and extension trust chain for the PlazCode 1.26 signing transition."
+            ]
+          },
+          {
+            "title": "🛠️ What's fixed",
+            "items": [
+              "Disabled unavailable edit actions in the Skills editor when viewing read-only starter skills."
+            ]
+          },
+          {
+            "title": "🧪 What was checked",
+            "items": [
+              "All browser, Windows, Linux, and universal macOS validation gates passed.",
+              "Windows is unsigned and Mac is not notarized. Your computer may ask you to confirm opening the app."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "version": "1.25.3",
+      "title": "Local profiles and safer upgrades",
+      "summary": "PlazCode now opens straight into a local profile, with your existing work saved on this computer.",
+      "added": [
+        "**Local profiles:** open PlazCode without signing in. Create or switch profiles from Home → Profile.",
+        "**Upgrade on the same device:** existing profiles, including Guest, keep their settings, skills, memory, history, and pictures. Cloud-only data is outside the migration."
+      ],
+      "improved": [],
+      "fixed": [
+        "An interrupted browser profile switch can now resume without erasing the previous profile’s saved settings.",
+        "Opening Guest first keeps earlier browser settings available for the original profile.",
+        "A failed background update check no longer covers the workspace at startup.",
+        "The Linux updater now recognizes when PlazCode has already closed, so it can continue installing."
+      ],
+      "notes": [
+        "Tested the Linux upgrade, profile switching and restart with saved data from an older version.",
+        "Windows is unsigned and Mac is not notarized. Your computer may ask you to confirm opening the app."
+      ],
+      "github": {
+        "summary": "***PlazCode now opens straight into a local profile, with your existing work saved on this computer.***",
+        "sections": [
+          {
+            "title": "✨ What's new",
+            "items": [
+              "**Local profiles:** open PlazCode without signing in. Create or switch profiles from Home → Profile.",
+              "**Upgrade on the same device:** existing profiles, including Guest, keep their settings, skills, memory, history, and pictures. Cloud-only data is outside the migration."
+            ]
+          },
+          {
+            "title": "🛠️ What's fixed",
+            "items": [
+              "An interrupted browser profile switch can now resume without erasing the previous profile’s saved settings.",
+              "Opening Guest first keeps earlier browser settings available for the original profile.",
+              "A failed background update check no longer covers the workspace at startup.",
+              "The Linux updater now recognizes when PlazCode has already closed, so it can continue installing."
+            ]
+          },
+          {
+            "title": "🧪 What was checked",
+            "items": [
+              "Tested the Linux upgrade, profile switching and restart with saved data from an older version.",
+              "Windows is unsigned and Mac is not notarized. Your computer may ask you to confirm opening the app."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "version": "1.24.31",
+      "title": "Startup, sign-in and ChatGPT fixes",
+      "summary": "Fixes for ChatGPT, DeepSeek, startup and sign-in problems found since 1.24.30, plus a guest mode.",
+      "added": [
+        "Guest mode: if a profile can't be created, \"Use PlazCode as a guest\" keeps your settings, skills and memory on this computer, separate from online profiles.",
+        "Safer file work: the AI can use paths inside your project and preview files read-only.",
+        "Memory notes are loaded only when they are relevant, and AI results use one standard shape.",
+        "Command batches use one call shape, and the AI is told which capabilities are granted."
+      ],
+      "improved": [
+        "Windows startup errors now name the folder and the missing file, and the Mac check matches the real app layout.",
+        "Slow Blender scenes get more time, and long single-line edits are handled in safe pieces."
+      ],
+      "fixed": [
+        "ChatGPT: startup no longer hangs on \"Starting Up\" or \"Send paused\", including in Work mode.",
+        "ChatGPT: typing freezes, false \"sent\" confirmations and lost tool results.",
+        "Leftover startup text no longer stays in the message box.",
+        "The screenshot pop-up no longer shows a black box.",
+        "DeepSeek: false startup warnings, stuck sends and broken line breaks.",
+        "Sign-up and log-in recover from busy or offline servers; saved logins stay usable.",
+        "Windows: false \"program files changed\" startup error, and Windows paths inside the project.",
+        "Blender: first-time setup on Windows.",
+        "Ox Alpha: Copy is no longer counted as a message sent.",
+        "The AI keeps working on your project after short follow-ups."
+      ],
+      "notes": [
+        "Update the PlazCode app and the extension together (the app's updater does this).",
+        "Windows is unsigned and Mac is not notarized, as before; your computer may ask you to confirm opening it."
+      ],
+      "github": {
+        "summary": "***Fixes for ChatGPT, DeepSeek, startup and sign-in problems found since 1.24.30.***",
+        "sections": [
+          {
+            "title": "✨ What's new",
+            "items": [
+              "Guest mode: if a profile can't be created, \"Use PlazCode as a guest\" keeps your settings, skills and memory on this computer.",
+              "Safer file work: the AI can use paths inside your project and preview files read-only.",
+              "Memory is loaded only when it's relevant."
+            ]
+          },
+          {
+            "title": "🛠️ What's fixed",
+            "items": [
+              "ChatGPT: startup no longer hangs on \"Starting Up\" or \"Send paused\", including in Work mode.",
+              "ChatGPT: typing freezes, false \"sent\" confirmations and lost tool results are fixed.",
+              "Leftover startup text no longer stays in the message box.",
+              "Screenshot pop-up no longer shows a black box.",
+              "DeepSeek: false startup warnings, stuck sends and broken line breaks.",
+              "Sign-up and log-in recover from busy or offline servers; saved logins stay.",
+              "Windows: false \"program files changed\" startup error. Windows paths work in the project.",
+              "Blender: first-time setup on Windows and slow scenes.",
+              "Ox Alpha: Copy no longer counts as a message sent.",
+              "The AI keeps working on your project after short follow-ups."
+            ]
+          },
+          {
+            "title": "🧪 What was checked",
+            "items": [
+              "Automated tests on Windows, Mac and Linux, and on practice pages. ChatGPT Work mode was tried live; other AI sites and Studio were not.",
+              "The Windows app is unsigned and the Mac app is not notarized, as before. Your computer may ask you to confirm opening it."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "version": "1.24.26",
+      "title": "Remembered approvals and protected program files",
+      "summary": "Approve all remembers your choice across tasks, chats and AI sites. Program files and future updates are checked for changes automatically.",
+      "added": [],
+      "improved": [
+        "Program files are protected with signed checks and less readable browser code, without a new login, setup step or internet requirement."
+      ],
+      "fixed": [
+        "Approve all remembers that tool type until you remove it under Safety > Always approved.",
+        "Chat-mode saves handle browser storage failures cleanly."
+      ],
+      "notes": [
+        "Your own skills, notes and settings stay editable. Reload the extension and refresh AI tabs after the complete update.",
+        "The Windows app is unsigned and the Mac app is not notarized."
+      ],
+      "github": {
+        "summary": "***Remember approvals across chats, with automatic checks for program changes.***",
+        "added": [],
+        "improved": [
+          "Program files and updates now carry signed checks. Changed program files are blocked; your skills, notes and settings stay editable.",
+          "Browser program code is protected. No new login, setup steps or internet requirement."
+        ],
+        "fixed": [
+          "Approve all remembers that tool type across tasks, chats and AI sites. Remove it in Safety to be asked again.",
+          "Chat-mode saves now handle browser storage failures cleanly."
+        ],
+        "notes": [
+          "Windows, Mac and Linux checks, protected Chromium/Firefox, approvals, changed-file rejection, updates and Mac startup/relaunch.",
+          "Tested on practice pages. Real AI accounts and Studio projects were not tested live.",
+          "Windows is unsigned and Mac is not notarized; opening prompts may still appear."
+        ],
+        "sections": [
+          {
+            "title": "✨ What's new",
+            "items": [
+              "Program files and updates now carry signed checks. Changed program files are blocked; your skills, notes and settings stay editable.",
+              "Browser program code is protected. No new login, setup steps or internet requirement."
+            ]
+          },
+          {
+            "title": "🛠️ What's fixed",
+            "items": [
+              "Approve all remembers that tool type across tasks, chats and AI sites. Remove it in Safety to be asked again.",
+              "Chat-mode saves now handle browser storage failures cleanly."
+            ]
+          },
+          {
+            "title": "🧪 What was checked",
+            "items": [
+              "Windows, Mac and Linux checks, protected Chromium/Firefox, approvals, changed-file rejection, updates and Mac startup/relaunch.",
+              "Tested on practice pages. Real AI accounts and Studio projects were not tested live.",
+              "Windows is unsigned and Mac is not notarized; opening prompts may still appear."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "version": "1.24.25",
+      "title": "Screenshots, approvals and update warnings",
+      "summary": "Improves screenshot display, remembers task approvals in Plan Mode, and makes mismatched app and extension versions clear.",
+      "added": [],
+      "improved": [
+        "The desktop Updates page shows active browser extension versions. Known outdated versions stay red when a later check fails."
+      ],
+      "fixed": [
+        "Screenshot previews render from image bytes instead of image URLs that AI sites can block. Unreadable image data shows an error.",
+        "Approve all for this task now applies to the same command in Plan Mode.",
+        "Creation previews explain missing app support, oversized requests and invalid responses instead of showing a JSON parsing error."
+      ],
+      "notes": [
+        "Replacing only the EXE does not update an extension loaded from another folder. Use the full update and load the updated extension folder.",
+        "Real Studio captures and the reported creation-preview failure were not reproduced on the affected computer.",
+        "The Windows app is unsigned and the Mac app is not notarized."
+      ],
+      "github": {
+        "summary": "***Screenshots, approvals and updates:*** clearer results and fewer repeated prompts.",
+        "sections": [
+          {
+            "title": "✨ What's new",
+            "items": [
+              "The Updates page shows active browser extension versions and warns when the app and extension do not match."
+            ]
+          },
+          {
+            "title": "🛠️ What's fixed",
+            "items": [
+              "Screenshot previews can display even when an AI site blocks image URLs; unreadable captures show an error.",
+              "Approve all for this task now skips repeats of that command in Plan Mode.",
+              "Known outdated versions stay red when a later update check fails.",
+              "Creation previews explain missing app support, large requests and invalid replies instead of a JSON parsing error."
+            ]
+          },
+          {
+            "title": "🧪 What was checked",
+            "items": [
+              "Full Windows, Mac and Linux tests, including the packaged Mac app; screenshot pixels checked in Chromium and Firefox. Small creation drafts checked through the real desktop endpoint.",
+              "The affected computer and real Studio captures were not tested live. Updating only the EXE cannot update a separate extension folder.",
+              "The Windows app is unsigned and the Mac app is not notarized, as before."
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "security": {
+    "payload": "{\"schema\":1,\"kind\":\"update\",\"channel\":\"release\",\"version\":\"1.26.0\",\"platform\":\"windows\",\"sha256\":\"2d0f79a958a6b173ae2696df96485972948bb436d27be803e65c8db171dad3f4\"}",
+    "signature": "98acb10c121c587221451c0971681bca687b83ea70c41a268187d97e645b6377cbe37181dbd9bde8d80eff68dfe20390be688673575313af8a9211a8b7317f0a"
+  }
+}
