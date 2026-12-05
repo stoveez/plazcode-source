@@ -3,7 +3,7 @@ The release binary remains untouched. Test the production launch/download code
 with a checksum-checking installer fixture, then restore the real helper sources.
 """
 from pathlib import Path
-import os,subprocess,json,re,urllib.request,traceback
+import os,platform,subprocess,json,re,urllib.request,urllib.error,traceback
 root=Path(__file__).resolve().parent
 windows='''param([string]$InstallRoot,[string]$ZipPath,[string]$ExpectedSha256,[string]$ExpectedVersion,[switch]$ShowProgress,[switch]$BackgroundUpdate,[switch]$RestoreWindow,[string]$Theme,[string]$Glow,[switch]$NoGradients)
 if ((Get-ExecutionPolicy -Scope Process) -ne 'RemoteSigned') { exit 17 }
@@ -21,15 +21,22 @@ paths={root/'Update-PlazCode.ps1':windows,root/'Update-PlazCode.command':mac}
 # The fixture downloads today's published update. Compile ONLY its separate debug
 # executable at that published version so production anti-downgrade protection
 # remains enabled; the unreleased desktop version must not accept older feeds.
-with urllib.request.urlopen('https://raw.githubusercontent.com/stoveez/PlazCode/main/latest.json',timeout=30) as response:
- published=json.load(response)['version']
+feed_name='after-1.26-macos.json' if platform.system()=='Darwin' else 'after-1.26-windows.json' if os.name=='nt' else 'after-1.26-linux.json'
+try:
+ with urllib.request.urlopen('https://raw.githubusercontent.com/stoveez/PlazCode/main/'+feed_name,timeout=30) as response:
+  published=json.load(response)['version']
+except urllib.error.HTTPError as err:
+ if err.code==404:
+  print('Bridge update handoff skipped: '+feed_name+' is not published yet.')
+  raise SystemExit(0)
+ raise
 assert re.fullmatch(r'\d+\.\d+\.\d+',published)
 manifest=root/'agent/Cargo.toml';lock=root/'agent/Cargo.lock'
 original={p:p.read_bytes() for p in [*paths,manifest,lock]}
 try:
  for p,text in paths.items():p.write_text(text,encoding='utf-8',newline='\n')
- text=manifest.read_text();text,count=re.subn(r'(?m)^version = "1\.25\.3"$', 'version = "'+published+'"',text,count=1);assert count==1;manifest.write_text(text)
- text=lock.read_text();text,count=re.subn(r'(name = "plazcode-agent"\nversion = ")1\.25\.3(")',lambda m:m[1]+published+m[2],text,count=1);assert count==1;lock.write_text(text)
+ text=manifest.read_text();text,count=re.subn(r'(?m)^version = "1\.26\.0"$', 'version = "'+published+'"',text,count=1);assert count==1;manifest.write_text(text)
+ text=lock.read_text();text,count=re.subn(r'(name = "plazcode-agent"\nversion = ")1\.26\.0(")',lambda m:m[1]+published+m[2],text,count=1);assert count==1;lock.write_text(text)
  subprocess.run(['cargo','+stable','build','--locked','--manifest-path','agent/Cargo.toml'],cwd=root,check=True)
  env={**os.environ,'PLAZCODE_TEST_BINARY':str(root/'agent/target/debug'/('PlazCode.exe' if os.name=='nt' else 'PlazCode'))}
  if os.name=='nt':env['PSExecutionPolicyPreference']='Restricted'
