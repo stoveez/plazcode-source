@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory(prefix='plazcode-overlay-') as temporary:
  for name in ['manifest.json','popup.html','popup.js','background.js']:
   assert (source/name).read_bytes()==(source/'PlazCode-Extension'/name).read_bytes(),name
  manifest=json.loads((source/'PlazCode-Extension/manifest.json').read_text())
- assert manifest['version']=='1.25.3'
+ assert manifest['version']=='1.26.0'
  for entry in manifest['content_scripts']:
   scripts=entry.get('js',[])
   if 'core/main.js' in scripts:

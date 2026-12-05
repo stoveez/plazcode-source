@@ -7,8 +7,14 @@ if sys.platform not in ('win32','darwin'):
 root=Path(__file__).resolve().parent
 current=re.search(r'^version\s*=\s*"([^"]+)"',(root/'agent/Cargo.toml').read_text(),re.M).group(1)
 def version(text):return tuple(map(int,text.split('.')))+(0,)*(4-len(text.split('.')))
-feed_url='https://raw.githubusercontent.com/stoveez/PlazCode/main/'+('latest-macos.json' if sys.platform=='darwin' else 'latest.json')
-with urllib.request.urlopen(feed_url,timeout=30) as response:published=json.load(response)['version']
+feed_url='https://raw.githubusercontent.com/stoveez/PlazCode/main/'+('after-1.26-macos.json' if current=='1.26.0' and sys.platform=='darwin' else 'after-1.26-windows.json' if current=='1.26.0' else 'latest-macos.json' if sys.platform=='darwin' else 'latest.json')
+try:
+    with urllib.request.urlopen(feed_url,timeout=30) as response:published=json.load(response)['version']
+except urllib.error.HTTPError as err:
+    if current=='1.26.0' and err.code==404:
+        print('Ahead-of-stable case unavailable: bridge feed not published yet; unit coverage still applies.')
+        raise SystemExit(0)
+    raise
 if version(published)>=version(current):
     print('Ahead-of-stable case unavailable: published release is at or above this desktop; unit coverage still applies.')
     raise SystemExit(0)

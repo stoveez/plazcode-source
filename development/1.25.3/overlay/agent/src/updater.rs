@@ -15,6 +15,13 @@ enum Platform { Windows, Mac, Linux }
 impl From<bool> for Platform { fn from(macos: bool) -> Self { if macos { Platform::Mac } else { Platform::Windows } } }
 impl Platform {
     fn here() -> Self { if cfg!(target_os = "macos") { Platform::Mac } else if cfg!(target_os = "linux") { Platform::Linux } else { Platform::Windows } }
+    fn bridge_feed(self) -> &'static str {
+        match self {
+            Platform::Windows => "https://raw.githubusercontent.com/stoveez/PlazCode/main/after-1.26-windows.json",
+            Platform::Mac => "https://raw.githubusercontent.com/stoveez/PlazCode/main/after-1.26-macos.json",
+            Platform::Linux => "https://raw.githubusercontent.com/stoveez/PlazCode/main/after-1.26-linux.json",
+        }
+    }
     fn package(self, ver: &str) -> String { match self { Platform::Windows => format!("PlazCode-{ver}.zip"), Platform::Mac => format!("PlazCode-macOS-{ver}.zip"), Platform::Linux => format!("PlazCode-Linux-{ver}.tar.gz") } }
     fn feed(self) -> &'static str { match self { Platform::Windows => DEFAULT_FEED, Platform::Mac => DEFAULT_MAC_FEED, Platform::Linux => DEFAULT_LINUX_FEED } }
 }
@@ -75,6 +82,11 @@ fn update_available(latest: &str, extension: &str, desktop_latest: &str, desktop
     // Even an older extension must never cause that desktop to install a downgrade.
     if version(latest)? < version(desktop)? || version(desktop_latest)? < version(desktop)? {return Ok(false);}
     Ok(version(latest)? > version(extension)? || version(desktop_latest)? > version(desktop)?)
+}
+fn bridge_available(latest: &str, installed_extension: &str, desktop_latest: &str) -> anyhow::Result<bool> {
+    anyhow::ensure!(desktop_latest == latest, "Bridge requires matching desktop and package versions");
+    let desktop = env!("CARGO_PKG_VERSION");
+    Ok(version(latest)? > version(desktop)? && update_available(latest, installed_extension, desktop_latest, desktop)?)
 }
 fn no_update(status: &mut Status, ahead: bool) {
     status.available=false;status.error=None;status.check_error=None;status.progress=100;
@@ -183,7 +195,7 @@ async fn revision_feed(client: &reqwest::Client, refs: reqwest::Url, raw_base: &
     revision_feed_named(client,refs,raw_base,"latest.json",limit).await
 }
 async fn revision_feed_named(client: &reqwest::Client, refs: reqwest::Url, raw_base: &str, name: &str, limit: Duration) -> anyhow::Result<Vec<u8>> {
-    anyhow::ensure!(matches!(name,"latest.json"|"latest-macos.json"|"latest-linux.json"),"Invalid platform release feed.");
+    anyhow::ensure!(matches!(name,"latest.json"|"latest-macos.json"|"latest-linux.json"|"after-1.26-windows.json"|"after-1.26-macos.json"|"after-1.26-linux.json"),"Invalid platform release feed.");
     let bytes = fetch_feed(client, refs, limit.min(Duration::from_secs(5))).await?;
     let sha = advertised_main(&bytes)?;
     let cache_key=format!("{raw_base}/{sha}/{name}");
@@ -206,12 +218,12 @@ fn official_feed(url: &str) -> &str {
 }
 async fn current_feed(client: &reqwest::Client, url: &str, limit: Duration) -> anyhow::Result<Vec<u8>> {
     let url=official_feed(url);
-    let official=url == DEFAULT_FEED || url == DEFAULT_MAC_FEED || url == DEFAULT_LINUX_FEED;
+    let official = [Platform::Windows, Platform::Mac, Platform::Linux].iter().any(|p| url == p.feed() || url == p.bridge_feed());
     // The git-ref revision read and the raw feed each get their own budget, so a
     // slow ref advertisement can no longer starve the fallback and hide a release
     // (1.19.37 was only found after a manual update for this reason).
     if official {
-        let name=if url==DEFAULT_MAC_FEED {"latest-macos.json"}else if url==DEFAULT_LINUX_FEED {"latest-linux.json"}else{"latest.json"};
+        let name = url.rsplit('/').next().unwrap_or("");
         match tokio::time::timeout(limit, revision_feed_named(client, reqwest::Url::parse(DEFAULT_REFS)?, "https://raw.githubusercontent.com/stoveez/PlazCode", name, limit)).await {
             Ok(Ok(raw)) => return Ok(raw),
             Ok(Err(error)) => tracing::warn!("Pinned revision feed ({name}) failed, falling back to raw feed: {error:#}"),
@@ -311,11 +323,8 @@ fn cleanup_update_leftovers(temp: &std::path::Path, root: &std::path::Path, now:
 }
 async fn run(install: bool, background: bool) -> anyhow::Result<()> {
     let root=folder();
-    let source=std::fs::read(root.join("update-source.json")).ok().and_then(|raw| serde_json::from_slice::<Value>(&raw).ok());
-    let here=Platform::here();
-    let url=source.as_ref().and_then(|value| value["feedUrl"].as_str()).filter(|url| !url.is_empty()).unwrap_or(here.feed());
-    let url=platform_feed(url, here);
-    anyhow::ensure!(reqwest::Url::parse(url)?.scheme()=="https", "Update feed must use HTTPS.");
+    let here = Platform::here();
+    let url = here.bridge_feed();
     progress(0,"Checking for updates…");
     let client=HTTP_CLIENT.as_ref().map_err(|error| anyhow::anyhow!("Update client could not start: {error}"))?;
     let raw=match current_feed(client, url, feed_timeout(background)).await {
@@ -344,7 +353,7 @@ async fn run(install: bool, background: bool) -> anyhow::Result<()> {
     } }
     let notes = feed.get("release_notes").and_then(|value| serde_json::from_value::<Vec<ReleaseNotes>>(value.clone()).ok());
     let desktop_latest=feed.get("desktop_version").and_then(Value::as_str).unwrap_or(&latest).to_owned();
-    let available=update_available(&latest,&installed(),&desktop_latest,env!("CARGO_PKG_VERSION"))?;
+    let available = bridge_available(&latest, &installed(), &desktop_latest)?;
     { let mut s=state();s.installed=installed();s.latest=Some(latest.clone());s.desktop_latest=Some(desktop_latest.clone());s.available=available;s.checked_at=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64;s.check_error=None; if let Some(notes) = notes { s.release_notes = notes; } }
     if !available { no_update(&mut state(),version(&desktop_latest)?<version(env!("CARGO_PKG_VERSION"))?);return Ok(()); }
     // Defense in depth: no download or installer may target an older desktop.
@@ -360,9 +369,7 @@ async fn run(install: bool, background: bool) -> anyhow::Result<()> {
             return Ok(());
         }
     }
-    if matches!(official_feed(url), DEFAULT_FEED | DEFAULT_MAC_FEED | DEFAULT_LINUX_FEED) {
-        download = verify_official_release(client, &latest, &download, &hash, here).await?;
-    }
+    download = verify_official_release(client, &latest, &download, &hash, here).await?;
     { let mut s=state();s.background=false;s.error=None; }
     {
         #[cfg(windows)]
@@ -610,6 +617,19 @@ pub async fn post(Json(value): Json<Value>) -> axum::response::Response {
             }
         }
     }
+    #[test]
+    fn bridge_feed_is_separate_from_the_legacy_offline_upgrade_route() {
+        for (p, suffix) in [(super::Platform::Windows,"windows"),(super::Platform::Mac,"macos"),(super::Platform::Linux,"linux")] {
+            assert_ne!(p.feed(), p.bridge_feed());
+            assert_eq!(p.bridge_feed(), format!("https://raw.githubusercontent.com/stoveez/PlazCode/main/after-1.26-{suffix}.json"));
+        }
+        assert!(super::update_available("1.26.0","1.25.3","1.26.0","1.25.3").unwrap());
+        assert!(!super::bridge_available("1.26.0","1.25.3","1.26.0").unwrap());
+        assert!(!super::bridge_available("1.25.3","1.25.3","1.25.3").unwrap());
+        assert!(super::bridge_available("1.26.1","1.26.0","1.26.1").unwrap());
+        assert!(super::bridge_available("1.26.1","1.26.0","1.26.0").is_err());
+    }
+
     #[test] fn combined_legacy_installations_select_the_current_platform_feed() {
         for source in [super::DEFAULT_FEED,super::DEFAULT_MAC_FEED,"https://raw.githubusercontent.com/stoveez/PlazCodeneww/main/latest.json","https://raw.githubusercontent.com/stoveez/PlazCodeneww/main/latest-macos.json"] {
             assert_eq!(super::platform_feed(source,true),super::DEFAULT_MAC_FEED);

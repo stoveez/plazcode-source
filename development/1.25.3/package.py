@@ -65,7 +65,7 @@ elif osname=='Linux':
 else:
  shutil.copy2(source/'Update-PlazCode.command',package/'Update-PlazCode.command')
  app=package/'PlazCode.app';shutil.copy2(source/'agent/target/release/PlazCode',app/'Contents/MacOS/PlazCode');(app/'Contents/MacOS/PlazCode').chmod(0o755)
- plist=app/'Contents/Info.plist';value=plistlib.loads(plist.read_bytes());value['CFBundleShortVersionString']=value['CFBundleVersion']='1.25.3'
+ plist=app/'Contents/Info.plist';value=plistlib.loads(plist.read_bytes());value['CFBundleShortVersionString']=value['CFBundleVersion']='1.26.0'
  # 1.25.3 (owner: support macOS 10.15 Catalina): macOS refuses to open an app whose LSMinimumSystemVersion is
  # newer than the running system, and the 1.23.0 baseline said 11.0. The Intel half of the app is built for 10.15
  # (validate-1.25.3.yml) and Apple Silicon Macs never run older than 11, so 10.15 is the true floor.
@@ -139,30 +139,33 @@ for line in (sums.read_text().splitlines() if sums.exists() else []):
 native=package/('PlazCode.exe' if osname=='Windows' else 'PlazCode' if osname=='Linux' else 'PlazCode.app/Contents/MacOS/PlazCode')
 info=json.loads(subprocess.check_output([str(native.resolve()),'--protection-info'],text=True))
 channel=os.environ.get('PLAZCODE_PROTECTION_CHANNEL','release')
-assert info['channel']==channel and info['version']=='1.25.3' and len(info['public_key'])==64, 'Native protection is not configured'
+assert info['channel']==channel and info['version']=='1.26.0' and len(info['public_key'])==64, 'Native protection is not configured'
+if channel == 'release':
+ successor=(Path(__file__).parent/'overlay/successor-public-key.hex').read_text().strip()
+ assert len(successor)==64 and successor!=info['public_key'] and info.get('successor_public_key')==successor, 'Bridge successor pin mismatch'
 # The native executable and packer must agree; never ship the development fallback.
 variant=json.loads(subprocess.check_output(['node','--input-type=module','-e',
- "import {variantInfo} from './development/1.25.3/release-variant.mjs'; console.log(JSON.stringify(variantInfo('1.25.3')));"],cwd=root,text=True))
+ "import {variantInfo} from './development/1.25.3/release-variant.mjs'; console.log(JSON.stringify(variantInfo('1.26.0')));"],cwd=root,text=True))
 assert os.environ.get('PLAZCODE_RELEASE_VARIANT') and os.environ['PLAZCODE_RELEASE_VARIANT']!='0'*64, 'Release variant must be configured before compiling'
 assert info.get('release_variant')==variant, 'Native/packager release variant mismatch; rebuild native executable'
-(output/f'PlazCode-1.25.3-{osname}-release-variant.json').write_text(json.dumps(variant,indent=2)+'\n',encoding='utf-8')
+(output/f'PlazCode-1.26.0-{osname}-release-variant.json').write_text(json.dumps(variant,indent=2)+'\n',encoding='utf-8')
 print('Per-release variation: ok; mark '+variant['mark']+'; seed SHA256 '+variant['seed_sha256'])
 with tempfile.TemporaryDirectory(prefix='plazcode-private-maps-') as maps:
- subprocess.run(['node',str(Path(__file__).with_name('protection.mjs')),'protect',str(package),maps,str(source),platform_name,str(output/f'PlazCode-1.25.3-{osname}-private-maps.encrypted.json')],check=True)
+ subprocess.run(['node',str(Path(__file__).with_name('protection.mjs')),'protect',str(package),maps,str(source),platform_name,str(output/f'PlazCode-1.26.0-{osname}-private-maps.encrypted.json')],check=True)
  subprocess.run(['node',str(Path(__file__).with_name('protection.mjs')),'verify',str(package),info['public_key']],check=True)
- subprocess.run([str(native.resolve()),'--verify-package',str(package.resolve()),'--verify-version','1.25.3'],check=True)
+ subprocess.run([str(native.resolve()),'--verify-package',str(package.resolve()),'--verify-version','1.26.0'],check=True)
 sealed=[hashlib.sha256((package/prefix/'core/text-pack.bin').read_bytes()).hexdigest() for prefix in ['', 'PlazCode-Extension','PlazCode-Extension-Firefox']]
 assert len(set(sealed))==1, 'Browser mirrors must contain identical sealed text'
-(output/f'PlazCode-1.25.3-{osname}-sealed-text.json').write_text(json.dumps({'version':'1.25.3','text_pack_sha256':sealed[0]},indent=2)+'\n',encoding='utf-8')
+(output/f'PlazCode-1.26.0-{osname}-sealed-text.json').write_text(json.dumps({'version':'1.26.0','text_pack_sha256':sealed[0]},indent=2)+'\n',encoding='utf-8')
 # Keep existing checksum listings truthful after transformation.
 if sums.exists():
  listed=[line.split(None,1)[1].strip().lstrip('*') for line in sums.read_text().splitlines() if line.strip()]
  sums.write_text(''.join(hashlib.sha256((package/item).read_bytes()).hexdigest()+'  '+item+'\n' for item in listed if (package/item).is_file()))
-with zipfile.ZipFile(output/'PlazCode-Firefox-1.25.3-development.zip','w',zipfile.ZIP_DEFLATED,compresslevel=9) as archive:
+with zipfile.ZipFile(output/'PlazCode-Firefox-1.26.0-development.zip','w',zipfile.ZIP_DEFLATED,compresslevel=9) as archive:
  for path in sorted((package/'PlazCode-Extension-Firefox').rglob('*')):
   if path.is_file():archive.write(path,path.relative_to(package/'PlazCode-Extension-Firefox').as_posix())
-(package/'DEVELOPMENT.txt').write_text('PlazCode 1.25.3 development build. Validation and live-provider/Studio checks remain required before release. This build is not publisher-signed. Existing stable update feeds are unchanged.\n')
-name='PlazCode-1.25.3-development.zip' if osname=='Windows' else f'PlazCode-{"Linux" if osname=="Linux" else "macOS"}-1.25.3-development.zip'
+(package/'DEVELOPMENT.txt').write_text('PlazCode 1.26.0 development build. Validation and live-provider/Studio checks remain required before release. This build is not publisher-signed. Existing stable update feeds are unchanged.\n')
+name='PlazCode-1.26.0-development.zip' if osname=='Windows' else f'PlazCode-{"Linux" if osname=="Linux" else "macOS"}-1.26.0-development.zip'
 with zipfile.ZipFile(output/name,'w',zipfile.ZIP_DEFLATED,compresslevel=9) as archive:
  for path in sorted(package.rglob('*')):
   if path.is_file():archive.write(path,path.relative_to(install).as_posix())
@@ -172,7 +175,7 @@ assert (output/name).stat().st_size<=64*1024*1024, 'Protected package exceeds th
 # update zips (one PlazCode folder, app, memory helper, both extensions, root extension copies), so testers
 # extract it, open the PlazCode folder and see everything with no extra steps. Only DEVELOPMENT.txt (a note that
 # the real update zips do not carry) is left out. Nothing is added.
-lean_name='PlazCode-1.25.3-test-lean.zip' if osname=='Windows' else f'PlazCode-{"Linux" if osname=="Linux" else "macOS"}-1.25.3-test-lean.zip'
+lean_name='PlazCode-1.26.0-test-lean.zip' if osname=='Windows' else f'PlazCode-{"Linux" if osname=="Linux" else "macOS"}-1.26.0-test-lean.zip'
 lean_root=output/'lean';shutil.rmtree(lean_root,ignore_errors=True)
 shutil.copytree(package,lean_root/'PlazCode',symlinks=True)
 lean=lean_root/'PlazCode'
@@ -184,7 +187,7 @@ with zipfile.ZipFile(output/lean_name,'w',zipfile.ZIP_DEFLATED,compresslevel=9) 
    archive.writestr(info,path.read_bytes(),compresslevel=9)
 if osname=='Linux':
  import tarfile
- with tarfile.open(output/'PlazCode-Linux-1.25.3-test-lean.tar.gz','w:gz',compresslevel=9) as archive:archive.add(lean,arcname='PlazCode')
+ with tarfile.open(output/'PlazCode-Linux-1.26.0-test-lean.tar.gz','w:gz',compresslevel=9) as archive:archive.add(lean,arcname='PlazCode')
 shutil.rmtree(lean_root)
 print(lean_name,(output/lean_name).stat().st_size)
 # 1.24.30 (owner: "is there a way to reduce the MB size"): show where the download's size goes, so growth between

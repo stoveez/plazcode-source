@@ -14,27 +14,27 @@ const binary=path.resolve(here,'../../build-src-1.25.3/PlazCode/agent/target/rel
 assert.equal(process.platform,'linux','this headless integration fixture is Linux-only');
 const key=createPrivateKey(await fs.readFile(process.env.PLAZCODE_SIGNING_KEY_FILE));
 const info=JSON.parse(execFileSync(binary,['--protection-info'],{encoding:'utf8'}));
-assert.deepEqual(info.release_variant,variantInfo('1.25.3'));
+assert.deepEqual(info.release_variant,variantInfo('1.26.0'));
 assert.equal(info.public_key,publicHex(key));assert.equal(info.channel,'validation');
 const temporary=await fs.mkdtemp(path.join(os.tmpdir(),'plazcode-release-verifier-')),root=path.join(temporary,'PlazCode');
 let processHandle,log;
 try {
   await fs.mkdir(path.join(root,'core'),{recursive:true});await fs.mkdir(path.join(root,'PlazCode-Extension'));
-  for(const name of ['manifest.json','PlazCode-Extension/manifest.json']) await fs.writeFile(path.join(root,name),JSON.stringify({version:'1.25.3'}));
+  for(const name of ['manifest.json','PlazCode-Extension/manifest.json']) await fs.writeFile(path.join(root,name),JSON.stringify({version:'1.26.0'}));
   await fs.writeFile(path.join(root,'background.js'),'original');await fs.writeFile(path.join(root,'core/main.js'),'original');
   await fs.copyFile(binary,path.join(root,'PlazCode'));await fs.chmod(path.join(root,'PlazCode'),0o755);
   await fs.writeFile(path.join(root,'config.local.json'),'{}');
   // 1.24.30: text moved out of the extension, sealed by the packaging script for this version.
   const textPack={'config:0':'Long instruction text ✓','skills:1':['local x = ',' -- end']};
   await fs.mkdir(path.join(root,'PlazCode-Extension/core'),{recursive:true});
-  await fs.writeFile(path.join(root,'PlazCode-Extension/core/text-pack.bin'),sealTextPack(textPack,'1.25.3'));
-  await fs.writeFile(path.join(root,'PlazCode-Extension/core/release-variant.json'),JSON.stringify(variantInfo('1.25.3')));
+  await fs.writeFile(path.join(root,'PlazCode-Extension/core/text-pack.bin'),sealTextPack(textPack,'1.26.0'));
+  await fs.writeFile(path.join(root,'PlazCode-Extension/core/release-variant.json'),JSON.stringify(variantInfo('1.26.0')));
   await fs.writeFile(path.join(root,'PlazCode-Extension/core/text-pack.js'),'original');
   await signInstallation(root,key,'linux','validation');
-  execFileSync(binary,['--verify-package',root,'--verify-version','1.25.3']);
+  execFileSync(binary,['--verify-package',root,'--verify-version','1.26.0']);
   assert.throws(()=>execFileSync(binary,['--verify-package',root,'--verify-version','0.0.0'],{stdio:'pipe'}));
   await fs.writeFile(path.join(root,'core/main.js'),'modified');
-  assert.throws(()=>execFileSync(binary,['--verify-package',root,'--verify-version','1.25.3'],{stdio:'pipe'}));
+  assert.throws(()=>execFileSync(binary,['--verify-package',root,'--verify-version','1.26.0'],{stdio:'pipe'}));
   await fs.writeFile(path.join(root,'core/main.js'),'original');
   const config=path.join(temporary,'configuration'),workspace=path.join(temporary,'workspace');await fs.mkdir(config);await fs.mkdir(workspace);
   log=await fs.open(path.join(temporary,'native.log'),'w');
@@ -50,7 +50,7 @@ try {
   assert.equal((await call('/api/skills',{action:'list'},false)).status,401);
   assert.equal((await call('/api/skills',{action:'list'})).status,200,'intact protected installation still runs normal authenticated requests');
   const row={bytes:1,sha256:'a'.repeat(64)};
-  const metadata=envelope({schema:1,kind:'files',platform:'extension',version:'1.25.3',channel:'validation',files:{'background.js':row,'manifest.json':row,'protection.js':row}},key);
+  const metadata=envelope({schema:1,kind:'files',platform:'extension',version:'1.26.0',channel:'validation',files:{'background.js':row,'manifest.json':row,'protection.js':row}},key);
   // 1.24.30: Chromium derives an unpacked extension's ID from its folder; the app accepts only its own folder's ID.
   const chromiumId=folder=>[...createHash('sha256').update(folder).digest().subarray(0,16)].flatMap(b=>[b>>4,b&15]).map(n=>String.fromCharCode(97+n)).join('');
   const officialId=chromiumId(await fs.realpath(path.join(root,'PlazCode-Extension'))),copyId=chromiumId('/home/someone/edited-copy/PlazCode-Extension');
@@ -74,7 +74,7 @@ try {
   await fs.writeFile(recordPath,'{}');assert.equal((await call('/api/skills',{action:'list'})).status,409,'variant canary fails after startup');
   assert.equal((await call('/api/stop',{})).status,200,'Stop available after variant failure');
   await fs.writeFile(recordPath,originalRecord);
-  const packPath=path.join(root,'PlazCode-Extension/core/text-pack.bin'),originalPack=await fs.readFile(packPath),wrongPack=sealTextPack(textPack,'1.25.3',Buffer.alloc(32,93));
+  const packPath=path.join(root,'PlazCode-Extension/core/text-pack.bin'),originalPack=await fs.readFile(packPath),wrongPack=sealTextPack(textPack,'1.26.0',Buffer.alloc(32,93));
   await fs.writeFile(packPath,wrongPack);assert.equal((await text(officialId)).status,409,'foreign release pack rejected by native loader');
   assert.equal((await call('/api/skills',{action:'list'})).status,409);await fs.writeFile(packPath,originalPack);
   await fs.writeFile(path.join(root,'core/main.js'),'modified after startup');

@@ -1,7 +1,7 @@
-name: Validate PlazCode 1.25.3 development
+name: Validate PlazCode 1.26.0 bridge development
 on:
   push:
-    branches: [release/1.25.3, claude/plazcode-dev]
+    branches: [release/1.25.3, release/1.26-bridge, claude/plazcode-dev]
   pull_request:
     paths: [development/1.25.3/**, tests/1.25.3/**, learned-skills/**, .github/workflows/validate-1.25.3.yml]
   workflow_dispatch:
@@ -347,7 +347,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: plazcode-1.25.3-native-preferences-${{ runner.os }}
+          name: plazcode-1.26.0-native-preferences-${{ runner.os }}
           path: native-preference-tests.log
           if-no-files-found: warn
       - run: npm ci --prefix release-tools --ignore-scripts
@@ -558,8 +558,8 @@ jobs:
           # samples are never uploaded (SubmitSamplesConsent 2 = never send).
           $cloud='on'
           try { Set-MpPreference -MAPSReporting Advanced -SubmitSamplesConsent 2 -CloudBlockLevel High -CloudExtendedTimeout 50 -ErrorAction Stop } catch { $cloud='unavailable: '+$_.Exception.Message }
-          $zip=Resolve-Path '../../artifacts/PlazCode-1.25.3-development.zip'
-          $lean=Resolve-Path '../../artifacts/PlazCode-1.25.3-test-lean.zip'
+          $zip=Resolve-Path '../../artifacts/PlazCode-1.26.0-development.zip'
+          $lean=Resolve-Path '../../artifacts/PlazCode-1.26.0-test-lean.zip'
           Get-FileHash $zip -Algorithm SHA256 | Format-List | Out-File defender-package-sha256.txt
           Update-MpSignature -ErrorAction Stop
           $status=Get-MpComputerStatus -ErrorAction Stop
@@ -609,14 +609,14 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: github.event_name != 'pull_request'
         with:
-          name: plazcode-1.25.3-${{ runner.os }}-release-variant
+          name: plazcode-1.26.0-${{ runner.os }}-release-variant
           path: |
             artifacts/*-release-variant.json
             artifacts/*-sealed-text.json
           if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: plazcode-1.25.3-${{ runner.os }}-test-lean
+          name: plazcode-1.26.0-${{ runner.os }}-test-lean
           path: |
             artifacts/*-test-lean.zip
             artifacts/*-test-lean.tar.gz
@@ -627,7 +627,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: plazcode-1.25.3-${{ runner.os }}-validation
+          name: plazcode-1.26.0-${{ runner.os }}-validation
           path: |
             artifacts/*
             !artifacts/*source*.zip
@@ -666,6 +666,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: plazcode-1.25.3-release-check
+          name: plazcode-1.26.0-release-check
           path: release-check.md
 # registered 1794191743

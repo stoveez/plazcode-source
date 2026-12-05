@@ -179,6 +179,10 @@ struct Args {
     verify_package_zip: Option<PathBuf>,
     #[arg(long, hide = true)]
     verify_version: Option<String>,
+    #[arg(long, hide = true)]
+    verify_feed: Option<PathBuf>,
+    #[arg(long, hide = true)]
+    verify_sha256: Option<String>,
     /// 1.25.3 (Linux): menu, login-on, login-off, remove-entries or uninstall. Used by the one-line installer.
     #[arg(long, hide = true)]
     linux_setup: Option<String>,
@@ -1175,8 +1179,21 @@ async fn start() -> anyhow::Result<()> {
     let args = Arc::new(Args::parse());
     if args.protection_info {
         let key=integrity::public_key()?.unwrap_or_default().iter().map(|b|format!("{b:02x}")).collect::<String>();
-        println!("{}",serde_json::json!({"public_key":key,"channel":integrity::channel(),"version":env!("CARGO_PKG_VERSION"),"release_variant":release_variant::info()}));
+        println!("{}",serde_json::json!({"public_key":key,"successor_public_key":env!("PLAZCODE_BRIDGE_SUCCESSOR"),"channel":integrity::channel(),"version":env!("CARGO_PKG_VERSION"),"release_variant":release_variant::info()}));
         return Ok(());
+    }
+    if let Some(path) = &args.verify_feed {
+        use anyhow::Context;
+        use std::io::Read;
+        let mut raw = Vec::new();
+        std::fs::File::open(path)?.take(65537).read_to_end(&mut raw)?;
+        anyhow::ensure!(raw.len() <= 65536, "Update feed too large");
+        let feed: serde_json::Value = serde_json::from_slice(&raw)?;
+        let version = args.verify_version.as_deref().context("Expected version required")?;
+        let hash = args.verify_sha256.as_deref().context("Expected checksum required")?;
+        anyhow::ensure!(feed["version"] == version && feed["sha256"] == hash
+            && feed.get("desktop_version").is_none_or(|v| v == version), "Update feed fields disagree");
+        return integrity::verify_update(&feed, version, hash, integrity::platform());
     }
     if let Some(root)=&args.verify_package {
         return integrity::verify_package(root,args.verify_version.as_deref().unwrap_or(env!("CARGO_PKG_VERSION")));

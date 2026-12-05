@@ -31,7 +31,7 @@ for name in REMOVED:
  else:path.unlink(missing_ok=True)
 for folder in ['core','providers']:shutil.copytree(source/folder,source/'PlazCode-Extension'/folder,dirs_exist_ok=True)
 for name in ['manifest.json','background.js','protection.js','popup.js','popup.html','ollama-page.js','overlay.css','blender_ops.py','blender_once.py','blender_once.ps1','SOURCE.txt','LICENSE','BRANDING-NOTICE.txt','THIRD-PARTY-NOTICES.txt']:shutil.copy2(source/name,source/'PlazCode-Extension'/name)
-assert json.loads((source/'manifest.json').read_text())['version']=='1.25.3'
+assert json.loads((source/'manifest.json').read_text())['version']=='1.26.0'
 from source_proof import write, NAME
 write(source, root/'artifacts'/NAME)
 print(source)

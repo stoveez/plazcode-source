@@ -202,8 +202,41 @@ fn verify_running_executable(executable:&Path,value:&Files,platform:&str)->Resul
     let filename=executable.file_name().and_then(|s|s.to_str()).context("Executable filename missing")?;
     hash_file(parent,filename,expected)
 }
+// The bridge protocol uses Cargo/extension version 1.26.0 (display version 1.26).
+const BRIDGE_VERSION: &str = "1.26.0";
+fn canonical_version(value: &str) -> Result<[u32; 3]> {
+    let mut parts = value.split('.');
+    let mut result = [0; 3];
+    for slot in &mut result {
+        let part = parts.next().context("Missing version component")?;
+        ensure!(!part.is_empty() && part.bytes().all(|b| b.is_ascii_digit())
+            && (part == "0" || !part.starts_with('0')), "Noncanonical release version");
+        *slot = part.parse()?;
+    }
+    ensure!(parts.next().is_none(), "Unexpected version component");
+    Ok(result)
+}
+
+fn incoming_key(installed: Vec<u8>, successor: &str, target: &str, channel: &str) -> Result<Vec<u8>> {
+    let version = canonical_version(target)?;
+    let bridge = canonical_version(BRIDGE_VERSION)?;
+    ensure!(version >= bridge, "Package predates the bridge");
+    if version == bridge {
+        return Ok(installed);
+    }
+    ensure!(channel == "release", "Successor trust requires the release channel");
+    let key = unhex(successor)?;
+    ensure!(key.len() == 32 && key != installed && key.iter().any(|&b| b != 0), "Invalid successor key");
+    Ok(key)
+}
+
+fn package_key(target: &str) -> Result<Vec<u8>> {
+    ensure!(env!("CARGO_PKG_VERSION") == BRIDGE_VERSION, "Bridge policy requires a new review for this build");
+    let installed = public_key()?.context("Signed-package verification requires a configured public key")?;
+    incoming_key(installed, env!("PLAZCODE_BRIDGE_SUCCESSOR"), target, channel())
+}
 pub fn verify_package(root: &Path, version: &str) -> Result<()> {
-    let key=public_key()?.context("Signed-package verification requires a configured public key")?;
+    let key = package_key(version)?;
     verify_tree_with(root,&key,version,platform(),channel()).context(RECOVERY)
 }
 // 1.24.29 (owner, 2026-10-31: updates still failed "Release signature or file verification failed"
@@ -273,7 +306,7 @@ fn verify_zip_with(zip: &[u8], key: &[u8], version: &str, platform: &str, channe
     Ok(())
 }
 pub fn verify_package_zip(zip: &Path, version: &str) -> Result<()> {
-    let key=public_key()?.context("Signed-package verification requires a configured public key")?;
+    let key = package_key(version)?;
     let meta=std::fs::metadata(zip)?;
     ensure!(meta.is_file() && meta.len()<=128*1024*1024,"Update package is missing or too large");
     // One read of one file (retried while security software holds it), then everything is checked in memory.
@@ -349,7 +382,8 @@ async fn full_work_pass() -> Result<Option<FileStamps>> {
         let root = crate::platform::installation_root();
         // Recorded before hashing: a change during or after the pass differs from these and forces a new pass.
         let stamps = signed_names(&root).ok().flatten().map(|names| file_stamps(&root, &names));
-        verify_package(&root, env!("CARGO_PKG_VERSION"))?;
+        let key = public_key()?.context("Installed integrity key missing")?;
+        verify_tree_with(&root, &key, env!("CARGO_PKG_VERSION"), platform(), channel()).context(RECOVERY)?;
         Ok(stamps)
     }).await?
 }
@@ -379,7 +413,7 @@ pub async fn check_work() -> Result<()> {
     Ok(())
 }
 pub fn verify_update(feed: &serde_json::Value, version: &str, hash: &str, platform: &str) -> Result<()> {
-    let Some(key)=public_key()? else {return Ok(());};
+    let key = package_key(version)?;
     ensure!(channel()=="release","Validation packages cannot install production updates");
     verify_update_with(&key,feed,version,hash,platform)
 }
@@ -457,6 +491,64 @@ mod tests {
         let payload=serde_json::to_string(&value).unwrap();let mut message=DOMAIN.to_vec();message.extend_from_slice(payload.as_bytes());
         let signature=key.sign(&message).as_ref().iter().map(|b|format!("{b:02x}")).collect::<String>();
         serde_json::to_vec(&serde_json::json!({"payload":payload,"signature":signature})).unwrap()
+    }
+    #[test]
+    fn bridge_chain_checks_signed_feed_archive_and_extracted_files() -> Result<()> {
+        // Disposable keys live only in this test process. The runner supplies a private TMPDIR.
+        let generate = || {
+            let rng = ring::rand::SystemRandom::new();
+            Ed25519KeyPair::from_pkcs8(Ed25519KeyPair::generate_pkcs8(&rng).unwrap().as_ref()).unwrap()
+        };
+        let old = generate();
+        let next = generate();
+        let old_pin = old.public_key().as_ref();
+        let next_pin = next.public_key().as_ref();
+        let configured = next_pin.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let select = |v, channel| incoming_key(old_pin.to_vec(), &configured, v, channel);
+        for bad in ["1.26", "1.26.00", "+1.26.1", "1.26.1.0", "1.25.3"] {
+            assert!(select(bad, "release").is_err());
+        }
+        assert!(select("1.26.1", "validation").is_err());
+        for bad in ["", "bad", &"00".repeat(32)] {
+            assert!(incoming_key(old_pin.to_vec(), bad, "1.26.1", "release").is_err());
+        }
+
+        let root = std::env::temp_dir().join(format!("bridge-chain-{}", std::process::id()));
+        std::fs::create_dir(&root)?;
+        for platform in ["windows", "macos", "linux"] {
+            let native = match platform { "windows" => "PlazCode.exe", "macos" => "PlazCode.app/Contents/MacOS/PlazCode", _ => "PlazCode" };
+            for (version, signer, wrong) in [(BRIDGE_VERSION, &old, next_pin), ("1.26.1", &next, old_pin)] {
+                let trusted = select(version, "release")?;
+                let data = version.as_bytes();
+                let mut records = serde_json::Map::new();
+                let mut items = Vec::new();
+                for name in ["manifest.json","background.js","core/main.js","PlazCode-Extension/manifest.json",native] {
+                    std::fs::create_dir_all(root.join(name).parent().unwrap())?;
+                    std::fs::write(root.join(name), data)?;
+                    records.insert(name.into(), serde_json::json!({"bytes": data.len(), "sha256": format!("{:x}",Sha256::digest(data))}));
+                    items.push((format!("PlazCode/{name}"), data));
+                }
+                let manifest = signed(signer, serde_json::json!({"schema":1,"kind":"files","version":version,"platform":platform,"channel":"release","files":records}));
+                let path = "PlazCode-Extension/plazcode-installation-integrity.json";
+                std::fs::write(root.join(path), &manifest)?;
+                items.push((format!("PlazCode/{path}"), &manifest));
+                let zip = zip_fixture(&items.iter().map(|(n,b)| (n.as_str(), *b, false, false)).collect::<Vec<_>>());
+                let hash = format!("{:x}",Sha256::digest(&zip));
+                let update = serde_json::json!({"schema":1,"kind":"update","version":version,"platform":platform,"channel":"release","sha256":hash});
+                let feed = |k| serde_json::json!({"security":serde_json::from_slice::<serde_json::Value>(&signed(k,update.clone())).unwrap()});
+                verify_update_with(&trusted,&feed(signer),version,&hash,platform)?;
+                verify_zip_with(&zip,&trusted,version,platform,"release")?;
+                verify_tree_with(&root,&trusted,version,platform,"release")?;
+                assert!(verify_update_with(wrong,&feed(signer),version,&hash,platform).is_err());
+                assert!(verify_zip_with(&zip,wrong,version,platform,"release").is_err());
+                assert!(verify_tree_with(&root,wrong,version,platform,"release").is_err());
+                assert!(verify_update_with(&trusted,&feed(signer),version,&"0".repeat(64),platform).is_err());
+                std::fs::write(root.join("background.js"), "tampered")?;
+                assert!(verify_tree_with(&root,&trusted,version,platform,"release").is_err());
+            }
+        }
+        std::fs::remove_dir_all(root)?;
+        Ok(())
     }
     #[test] fn update_signature_binds_version_platform_hash_and_rejects_unsigned_fallback() {
         let key=Ed25519KeyPair::from_seed_unchecked(&[7;32]).unwrap();let hash="a".repeat(64);

@@ -36,7 +36,7 @@ try {
     }
     assert(ready,'Extension worker did not initialize integrity verification.');
     assert.equal(await worker.evaluate(async()=>{await globalThis.PlazCodeIntegrity.check();return true;}),true);
-    assert.equal(await worker.evaluate(()=>chrome.runtime.getManifest().version),'1.25.3');
+    assert.equal(await worker.evaluate(()=>chrome.runtime.getManifest().version),'1.26.0');
     console.log('PASS actual protected Chromium service worker: signed assets verified, normal startup reached.');
   } finally {await context.close();}
   // The established real-extension fixture checks that the transformed Ultra pack still works.
@@ -58,7 +58,7 @@ try {
     const originalMain=await fs.readFile(path.join(folder,'core/main.js'));
     const page=await browser.newPage(),base='http://127.0.0.1:'+server.address().port+'/';
     async function load() {
-      await page.goto(base);await page.evaluate(base=>{globalThis.chrome={runtime:{getURL:name=>base+name,getManifest:()=>({version:'1.25.3'})}};},base);
+      await page.goto(base);await page.evaluate(base=>{globalThis.chrome={runtime:{getURL:name=>base+name,getManifest:()=>({version:'1.26.0'})}};},base);
       await page.addScriptTag({url:base+'protection.js'});
       return page.evaluate(async()=>{try{await PlazCodeIntegrity.check();return 'verified';}catch(e){return e.message;}});
     }

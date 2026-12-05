@@ -8,7 +8,7 @@ DEV=HERE.parents[1]/'development/1.25.3'
 with tempfile.TemporaryDirectory() as temporary:
     root=Path(temporary)
     descriptor={'schema':1,'mark':'a'*16,'seed_sha256':'b'*64,'layout':1}
-    sealed={'version':'1.25.3','text_pack_sha256':'c'*64}
+    sealed={'version':'1.26.0','text_pack_sha256':'c'*64}
     for platform in ['Windows','Darwin','Linux']:
         (root/(platform+'-release-variant.json')).write_text(json.dumps(descriptor))
         (root/(platform+'-sealed-text.json')).write_text(json.dumps(sealed))

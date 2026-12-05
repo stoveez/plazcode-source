@@ -125,12 +125,7 @@ try {
     Set-UpdaterProgress -1 'Checking release' 'Reading the verified update information.'
     Write-Host 'PlazCode updater' -ForegroundColor Yellow
     $current = [version](Get-Content (Join-Path $extensionRoot 'manifest.json') -Raw | ConvertFrom-Json).version
-    $source = if (Test-Path -LiteralPath (Join-Path $install 'update-source.json')) { Get-Content (Join-Path $install 'update-source.json') -Raw | ConvertFrom-Json } else { $null }
-    $feedUrl = [string]$source.feedUrl
-    if ($feedUrl -eq 'https://raw.githubusercontent.com/stoveez/PlazCodeneww/main/latest.json') { $feedUrl='https://raw.githubusercontent.com/stoveez/PlazCode/main/latest.json' }
-    if ($feedUrl -eq 'https://raw.githubusercontent.com/stoveez/PlazCodeneww/main/latest-macos.json') { $feedUrl='https://raw.githubusercontent.com/stoveez/PlazCode/main/latest-macos.json' }
-    if ($feedUrl -eq 'https://raw.githubusercontent.com/stoveez/PlazCode/main/latest-macos.json') { $feedUrl='https://raw.githubusercontent.com/stoveez/PlazCode/main/latest.json' }
-    if (!$feedUrl) { $feedUrl = "https://raw.githubusercontent.com/stoveez/PlazCode/main/latest.json" }
+    $feedUrl = 'https://raw.githubusercontent.com/stoveez/PlazCode/main/after-1.26-windows.json'
     New-Item $stage -ItemType Directory | Out-Null
     if (!$ZipPath -and $feedUrl) {
         if ($feedUrl -notmatch '^https://') { throw 'The release feed must use HTTPS.' }
@@ -138,11 +133,20 @@ try {
         $feedUri = [UriBuilder]$feedUrl
         $query = $feedUri.Query.TrimStart('?')
         $feedUri.Query = ($query + $(if ($query) { '&' } else { '' }) + 'plazcode_check=' + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())
-        $release = Invoke-RestMethod -Uri $feedUri.Uri.AbsoluteUri -Headers @{ 'Cache-Control' = 'no-cache, max-age=0' } -TimeoutSec 30
+        $feedFile = Join-Path $stage 'candidate.json'
+        Invoke-WebRequest -UseBasicParsing -Uri $feedUri.Uri.AbsoluteUri -Headers @{ 'Cache-Control' = 'no-cache, max-age=0' } -OutFile $feedFile -TimeoutSec 30
+        if ((Get-Item -LiteralPath $feedFile).Length -gt 65536) { throw 'Release feed is too large.' }
+        $release = Get-Content -LiteralPath $feedFile -Raw -Encoding UTF8 | ConvertFrom-Json
+        $ExpectedVersion = [string]$release.version
+        $ExpectedSha256 = [string]$release.sha256
+        if ($ExpectedVersion -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' -or $ExpectedSha256 -cnotmatch '^[a-f0-9]{64}$') { throw 'Invalid release metadata.' }
+        $verifyExe = Join-Path $InstallRoot 'PlazCode.exe'
+        $verify = Start-Process -FilePath $verifyExe -ArgumentList ('--verify-feed "' + $feedFile + '" --verify-version ' + $ExpectedVersion + ' --verify-sha256 ' + $ExpectedSha256) -Wait -PassThru
+        if ($verify.ExitCode -ne 0) { throw 'The installed app refused the update feed signature.' }
         $latest = [version]$release.version
         if ($latest -le $current) { Write-Host "Already up to date (v$current)."; exit 0 }
         if ($release.url -notmatch '^https://' -or $release.sha256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid release feed: expected version, HTTPS url and SHA256.' }
-        if ($feedUrl -eq 'https://raw.githubusercontent.com/stoveez/PlazCode/main/latest.json') {
+        if ($feedUrl -eq 'https://raw.githubusercontent.com/stoveez/PlazCode/main/after-1.26-windows.json') {
             $name = 'PlazCode-' + $release.version + '.zip'
             $assetUrl = 'https://github.com/stoveez/PlazCode/releases/download/v' + $release.version + '/' + $name
             $rawPattern = '^https://raw\.githubusercontent\.com/stoveez/PlazCode/(main|[a-fA-F0-9]{40})/' + [regex]::Escape($name) + '$'

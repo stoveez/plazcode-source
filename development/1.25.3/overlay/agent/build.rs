@@ -96,6 +96,21 @@ fn main() {
     println!("cargo:rerun-if-env-changed=PLAZCODE_RELEASE_PUBLIC_KEY");
     println!("cargo:rerun-if-env-changed=PLAZCODE_PROTECTION_CHANNEL");
     println!("cargo:rerun-if-env-changed=PLAZCODE_RELEASE_VARIANT");
+    let successor_path = root.join("../successor-public-key.hex");
+    println!("cargo:rerun-if-changed=../successor-public-key.hex");
+    let text = std::fs::read_to_string(successor_path).expect("successor public key configuration");
+    let successor = text.strip_suffix('\n').unwrap_or(&text);
+    if !successor.is_empty() || (profile == "release" && channel == "release") {
+        assert!(successor.len() == 64 && successor.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            && successor != "0".repeat(64) && !successor.eq_ignore_ascii_case(pinned.trim()),
+            "Bridge requires a distinct reviewed successor public key in lowercase hex");
+        let encoded: [u8; 32] = std::array::from_fn(|i| u8::from_str_radix(&successor[i*2..i*2+2], 16).unwrap());
+        let compressed = curve25519_dalek::edwards::CompressedEdwardsY(encoded);
+        let point = compressed.decompress().expect("Successor is not an Ed25519 point");
+        assert!(point.compress() == compressed && !point.is_small_order() && point.is_torsion_free(),
+            "Successor must be a canonical prime-order Ed25519 public key");
+    }
+    println!("cargo:rustc-env=PLAZCODE_BRIDGE_SUCCESSOR={successor}");
     windows_icon(&root);
     println!("cargo:rerun-if-changed=assets/plazcode.ico");
     println!("cargo:rerun-if-changed=assets/plazcode.png");

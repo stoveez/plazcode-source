@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PlazCode \u00d7 Roblox Studio & AgentScript",
-  "version": "1.25.3",
+  "version": "1.26.0",
   "minimum_chrome_version": "111",
   "description": "PlazCode connects supported AI chats to Roblox Studio and local AgentScript with animation, VFX, Luau knowledge, web research, and project tools.",
   "permissions": [
@@ -102,7 +102,7 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "PlazCode 1.25.3 \u2014 RS/AS",
+    "default_title": "PlazCode 1.26 \u2014 RS/AS",
     "default_icon": {
       "16": "icon.png",
       "48": "icon.png",

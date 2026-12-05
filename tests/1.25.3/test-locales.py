@@ -54,7 +54,7 @@ with tempfile.TemporaryDirectory(prefix='plazcode-catalog-verification-') as tem
         assert generated.read_bytes().replace(b'\r\n', b'\n') == committed, 'committed i18n-catalog.js differs from strict compiler output'
 
 manifest = json.loads((dev / 'overlay/manifest.json').read_text(encoding='utf-8'))
-assert manifest['version'] == '1.25.3'
+assert manifest['version'] == '1.26.0'
 entry_count = 0
 for entry in manifest['content_scripts']:
     scripts = entry.get('js', [])

@@ -46,7 +46,7 @@ if variant_dir:
     sealed=[]
     for path in sorted(Path(variant_dir).rglob('*-sealed-text.json')):
         value=json.loads(path.read_text(encoding='utf-8'))
-        assert set(value)=={'version','text_pack_sha256'} and value['version']=='1.25.3' and re.fullmatch('[a-f0-9]{64}',value['text_pack_sha256']), 'Invalid public sealed-text proof'
+        assert set(value)=={'version','text_pack_sha256'} and value['version']=='1.26.0' and re.fullmatch('[a-f0-9]{64}',value['text_pack_sha256']), 'Invalid public sealed-text proof'
         sealed.append(value)
     sealed_ok=len(sealed)==3 and all(row==sealed[0] for row in sealed)
     ok=ok and sealed_ok

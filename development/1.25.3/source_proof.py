@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib, json
 
-NAME = 'PlazCode-1.25.3-source-proof.json'
+NAME = 'PlazCode-1.26.0-source-proof.json'
 
 def source_files(root):
     files = {}
@@ -14,7 +14,7 @@ def source_files(root):
     return files
 
 def proof(files):
-    return {'schema': 1, 'version': '1.25.3', 'files': {name: {'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()} for name, (raw, _) in sorted(files.items())}}
+    return {'schema': 1, 'version': '1.26.0', 'files': {name: {'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()} for name, (raw, _) in sorted(files.items())}}
 
 def verify(files, reports):
     expected = proof(files)
