@@ -1,45 +1,36 @@
 {
-  "version": "1.25.3",
-  "title": "Local profiles and safer upgrades",
-  "summary": "PlazCode now opens straight into a local profile, with your existing work saved on this computer.",
-  "added": [
-    "**Local profiles:** open PlazCode without signing in. Create or switch profiles from Home → Profile.",
-    "**Upgrade on the same device:** existing profiles, including Guest, keep their settings, skills, memory, history, and pictures. Cloud-only data is outside the migration."
+  "version": "1.26.0",
+  "title": "Skills editor fix and signing transition",
+  "summary": "PlazCode 1.26 fixes unavailable actions in the Skills editor on read-only starter skills and transitions future update signing.",
+  "added": [],
+  "improved": [
+    "Prepared the updater and extension trust chain for the PlazCode 1.26 signing transition."
   ],
-  "improved": [],
   "fixed": [
-    "An interrupted browser profile switch can now resume without erasing the previous profile’s saved settings.",
-    "Opening Guest first keeps earlier browser settings available for the original profile.",
-    "A failed background update check no longer covers the workspace at startup.",
-    "The Linux updater now recognizes when PlazCode has already closed, so it can continue installing."
+    "Disabled unavailable edit actions in the Skills editor when viewing read-only starter skills."
   ],
   "notes": [
-    "Tested the Linux upgrade, profile switching and restart with saved data from an older version.",
     "Windows is unsigned and Mac is not notarized. Your computer may ask you to confirm opening the app."
   ],
   "github": {
-    "summary": "***PlazCode now opens straight into a local profile, with your existing work saved on this computer.***",
+    "summary": "***PlazCode 1.26 fixes unavailable actions in the Skills editor on read-only starter skills and transitions future update signing.***",
     "sections": [
       {
-        "title": "✨ What's new",
+        "title": "💡 Improvements",
         "items": [
-          "**Local profiles:** open PlazCode without signing in. Create or switch profiles from Home → Profile.",
-          "**Upgrade on the same device:** existing profiles, including Guest, keep their settings, skills, memory, history, and pictures. Cloud-only data is outside the migration."
+          "Prepared the updater and extension trust chain for the PlazCode 1.26 signing transition."
         ]
       },
       {
         "title": "🛠️ What's fixed",
         "items": [
-          "An interrupted browser profile switch can now resume without erasing the previous profile’s saved settings.",
-          "Opening Guest first keeps earlier browser settings available for the original profile.",
-          "A failed background update check no longer covers the workspace at startup.",
-          "The Linux updater now recognizes when PlazCode has already closed, so it can continue installing."
+          "Disabled unavailable edit actions in the Skills editor when viewing read-only starter skills."
         ]
       },
       {
         "title": "🧪 What was checked",
         "items": [
-          "Tested the Linux upgrade, profile switching and restart with saved data from an older version.",
+          "All browser, Windows, Linux, and universal macOS validation gates passed.",
           "Windows is unsigned and Mac is not notarized. Your computer may ask you to confirm opening the app."
         ]
       }

@@ -26,6 +26,8 @@ def main():
     # 1.24.33: Linux download, its own feed and the one-line installer, when the release has them.
     linux = [f'PlazCode-Linux-{version}.tar.gz', 'latest-linux.json', 'install-linux.sh']
     if any((source / f).is_file() for f in linux): files += linux
+    for bridge_feed in ['after-1.26-windows.json', 'after-1.26-macos.json', 'after-1.26-linux.json']:
+        if (source / bridge_feed).is_file(): files.append(bridge_feed)
     if with_source: files.append(f'PlazCode-source-{version}.zip')
     if with_provenance: files.append(f'PlazCode-{version}.sigstore.json')
     missing = [f for f in files if not (source / f).is_file()]

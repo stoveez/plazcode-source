@@ -4,7 +4,7 @@ from pathlib import Path
 import argparse, os
 
 ROOT = Path(__file__).resolve().parents[2]
-VERSION = '1.25.3'
+VERSION = '1.26.0'
 
 def prepend_current(path, text):
     p = ROOT / path
@@ -21,7 +21,7 @@ def record(phase):
     publish = os.environ['GITHUB_RUN_ID']
     live = phase == 'published'
     status = 'published' if live else 'assembled; public publication pending'
-    result = f'1.25.3 {status}. Validation {run} on `{sha[:7]}`; publish run {publish}.'
+    result = f'1.26.0 {status}. Validation {run} on `{sha[:7]}`; publish run {publish}.'
     (ROOT / 'docs/NOW.md').write_text(
         f'# NOW\nUpdated: {stamp}. No helper agents.\n\n'
         f'**Latest: {result}** DeepSeek sends share one queue and a completion-based 8–9.8 second cooldown, including Creator/library calls. Existing program protection and permanent approvals are retained. '

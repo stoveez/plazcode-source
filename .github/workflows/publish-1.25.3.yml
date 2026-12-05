@@ -2,10 +2,10 @@
 # Private build -> public downloads. Requires exact-source validation (and, unless
 # quick mode is on, the packaged macOS desktop lifetime test). Only the finished
 # downloads and update feeds go to the public repo; no source code is published.
-name: Publish PlazCode 1.25.3 verified update
+name: Publish PlazCode 1.26.0 verified update
 on:
   push:
-    branches: [release/1.25.3-publish]
+    branches: [release/1.25.3-publish, release/1.26-publish]
     paths: [.github/workflows/publish-1.25.3.yml, development/1.25.3/promote.py, development/1.25.3/release-entry.json, tests/1.25.3/test-promote-permissions.py, tests/1.25.3/test-macos-desktop.py]
   workflow_dispatch:
 permissions:
@@ -14,13 +14,13 @@ permissions:
 env:
   GH_TOKEN: ${{ github.token }}
   # Set only after the final source commit has a successful validation run.
-  VALIDATED_SHA: '11009de7cfc15f1de55833e5a9e99efe4c35b674'
-  VALIDATION_RUN: '46715988184'
+  VALIDATED_SHA: 'f6cec3b8dd10b368abdaba7d734da4ff9ad2be6f'
+  VALIDATION_RUN: '47513192498'
   # Owner-approved quick mode for small fixes: '1' skips the Mac desktop lifetime test.
-  PLAZCODE_QUICK: '0'
+  PLAZCODE_QUICK: '1'
   PUBLIC_REPO: stoveez/PlazCode
 concurrency:
-  group: plazcode-final-1.25.3
+  group: plazcode-final-1.26.0
   cancel-in-progress: true
 jobs:
   wait-native:
@@ -66,8 +66,8 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VALIDATION_RUN" > ci-artifacts/run.json
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VALIDATION_RUN/jobs?per_page=100" > ci-artifacts/jobs.json
           python3 development/1.25.3/promote.py --check-validation
-          gh run download "$VALIDATION_RUN" --repo "$GITHUB_REPOSITORY" --name plazcode-1.25.3-macOS-validation --dir native-artifact
-          zip=$(python3 -c 'from pathlib import Path; p=list(Path("native-artifact").rglob("PlazCode-macOS-1.25.3-development.zip")); assert len(p)==1,p; print(p[0].resolve())')
+          gh run download "$VALIDATION_RUN" --repo "$GITHUB_REPOSITORY" --name plazcode-1.26.0-macOS-validation --dir native-artifact
+          zip=$(python3 -c 'from pathlib import Path; p=list(Path("native-artifact").rglob("PlazCode-macOS-1.26.0-development.zip")); assert len(p)==1,p; print(p[0].resolve())')
           echo "PLAZCODE_MAC_TEST_ARCHIVE=$zip" >> "$GITHUB_ENV"
           ditto -x -k "$zip" mac-desktop-install
       - name: Real macOS desktop lifetime and updater relaunch
@@ -81,7 +81,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: plazcode-1.25.3-mac-desktop-validation
+          name: plazcode-1.26.0-mac-desktop-validation
           path: |
             mac-desktop-result.json
             desktop-validation-run.json
@@ -113,11 +113,11 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VALIDATION_RUN/jobs?per_page=100" > ci-artifacts/jobs.json
           python3 development/1.25.3/promote.py --check-validation
           for platform in Windows macOS Linux; do
-            gh run download "$VALIDATION_RUN" --repo "$GITHUB_REPOSITORY" --name "plazcode-1.25.3-$platform-validation" --dir "ci-artifacts/plazcode-1.25.3-$platform-validation"
+            gh run download "$VALIDATION_RUN" --repo "$GITHUB_REPOSITORY" --name "plazcode-1.26.0-$platform-validation" --dir "ci-artifacts/plazcode-1.26.0-$platform-validation"
           done
       - name: Download macOS desktop lifetime evidence
         if: ${{ env.PLAZCODE_QUICK != '1' }}
-        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name plazcode-1.25.3-mac-desktop-validation --dir ci-artifacts/mac-desktop
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name plazcode-1.26.0-mac-desktop-validation --dir ci-artifacts/mac-desktop
       - name: Assemble immutable archives and compact feeds
         env:
           PLAZCODE_RELEASE_SIGNING_KEY: ${{ secrets.PLAZCODE_RELEASE_SIGNING_KEY }}
@@ -134,13 +134,13 @@ jobs:
           git config user.name 'stoveez'
           git config user.email ''
           python3 development/1.25.3/record-release.py prepared
-          git add docs/NOW.md docs/vault/open-work.md latest.json latest-macos.json latest-linux.json install-linux.sh release-notes.json release-metadata.json release-description-1.25.3.txt release-validation-1.25.3
-          git commit -m 'Release PlazCode 1.25.3: password reset requests and sign-in fixes'
-          git push origin HEAD:refs/heads/release-record-1.25.3-final
+          git add docs/NOW.md docs/vault/open-work.md latest.json latest-macos.json latest-linux.json after-1.26-windows.json after-1.26-macos.json after-1.26-linux.json install-linux.sh release-notes.json release-metadata.json release-description-1.26.0.txt release-validation-1.26.0
+          git commit -m 'Release PlazCode 1.26.0: Skills editor fix and signing transition'
+          git push origin HEAD:refs/heads/release-record-1.26.0-final
       - name: Publish downloads and update feeds to the public repo (no source)
         env:
           PUBLIC_REPO_TOKEN: ${{ secrets.PUBLIC_REPO_TOKEN }}
-          VERSION: '1.25.3'
+          VERSION: '1.26.0'
           PLAZCODE_PUBLISH_SOURCE: 0
           PLAZCODE_PROVENANCE: 0
         run: python3 publish_public.py
@@ -150,14 +150,14 @@ jobs:
           git merge-base --is-ancestor refs/remotes/origin/main HEAD
           python3 development/1.25.3/record-release.py published
           git add docs
-          git commit -m 'Record published PlazCode 1.25.3 handoff [skip ci]'
+          git commit -m 'Record published PlazCode 1.26.0 handoff [skip ci]'
           git push origin HEAD:main
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: plazcode-final-1.25.3-evidence
+          name: plazcode-final-1.26.0-evidence
           path: |
-            release-validation-1.25.3/*
+            release-validation-1.26.0/*
             release-metadata.json
           if-no-files-found: warn
       - name: Restore source repository to Private after publication

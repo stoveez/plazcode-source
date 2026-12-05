@@ -105,7 +105,7 @@ with tempfile.TemporaryDirectory(prefix='plazcode-desktop-gate-') as directory:
  package=Path(directory)/'mac.zip';package.write_bytes(b'exact validated Mac package')
  binary=b'exact validated universal native executable'
  mac={'PlazCode/PlazCode.app/Contents/MacOS/PlazCode':(binary,0o100755<<16)}
- desktop=[{'mode':mode,'version':'1.25.3','alive_seconds':210 if mode=='foreground' else 15,'desktop_ready':True,'window_visible':mode!='background','validated_sha':sha,'validation_run_id':run_id,'native_package_sha256':hashlib.sha256(package.read_bytes()).hexdigest(),'native_binary_sha256':hashlib.sha256(binary).hexdigest()} for mode in ['foreground','background','restore']]
+ desktop=[{'mode':mode,'version':promotion.VERSION,'alive_seconds':210 if mode=='foreground' else 15,'desktop_ready':True,'window_visible':mode!='background','validated_sha':sha,'validation_run_id':run_id,'native_package_sha256':hashlib.sha256(package.read_bytes()).hexdigest(),'native_binary_sha256':hashlib.sha256(binary).hexdigest()} for mode in ['foreground','background','restore']]
  promotion.verify_desktop(desktop,mac,package,sha,run_id)
  for field,value in [('version','1.24.17'),('alive_seconds',14),('desktop_ready',False),('window_visible',False),('validated_sha','b'*40),('validation_run_id','654321'),('native_package_sha256','0'*64),('native_binary_sha256','0'*64)]:
   bad=copy.deepcopy(desktop);bad[0][field]=value;rejected(promotion.verify_desktop,bad,mac,package,sha,run_id)
@@ -208,7 +208,7 @@ assert "with zipfile.ZipFile(output/'PlazCode-source-" not in (dev/'package.py')
 assert workflow.index('python3 publish_public.py')<workflow.index('git push origin HEAD:main')
 assert 'prepare-ultra.py' not in workflow
 entry=json.loads((dev/'release-entry.json').read_text())
-assert entry['version']=='1.25.3' and all(isinstance(entry[key],list) for key in ['added','improved','fixed','notes'])
+assert entry['version']=='1.26.0' and all(isinstance(entry[key],list) for key in ['added','improved','fixed','notes'])
 assert all(item['title'] and item['items'] for item in entry['github']['sections'])
 assert 'unsigned' in ' '.join(entry['notes']) and 'not notarized' in ' '.join(entry['notes'])
 print('PASS real Mac lifetime proof retained; workflow is fail-closed, publishes only downloads (no source) before exposing feeds; factual release entry retains signing limitations.')

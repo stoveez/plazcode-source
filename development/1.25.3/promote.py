@@ -2,7 +2,7 @@
 from pathlib import Path
 import argparse,json,os,hashlib,shutil,re,zipfile,plistlib,struct,subprocess,tempfile,sys,tarfile,gzip,io
 ROOT=Path(__file__).resolve().parents[2]
-VERSION='1.25.3'
+VERSION='1.26.0'
 # Keep the small validated archive helpers local; publication must not depend
 # on an older development script being present in a sparse checkout.
 def load(path):
@@ -234,7 +234,7 @@ def validate(files, platform):
         assert not name.endswith('.old.exe'), name
 
 def find(name,platform):
-    matches=list((ROOT/'ci-artifacts'/('plazcode-1.25.3-'+platform+'-validation')).rglob(name))
+    matches=list((ROOT/'ci-artifacts'/('plazcode-1.26.0-'+platform+'-validation')).rglob(name))
     assert len(matches)==1,(name,matches)
     return matches[0]
 
@@ -291,16 +291,16 @@ def retain_decoder_maps(evidence):
 def main():
     check_validation(ROOT/'ci-artifacts')
     base=os.environ['VALIDATED_SHA'];run=load(ROOT/'ci-artifacts/run.json')
-    windows=unpack_package(find('PlazCode-1.25.3-development.zip','Windows'));mac=unpack_package(find('PlazCode-macOS-1.25.3-development.zip','macOS'))
+    windows=unpack_package(find('PlazCode-1.26.0-development.zip','Windows'));mac=unpack_package(find('PlazCode-macOS-1.26.0-development.zip','macOS'))
     # 1.25.3 (owner): Linux is published too, with its own feed.
-    linux=unpack_package(find('PlazCode-Linux-1.25.3-development.zip','Linux'))
+    linux=unpack_package(find('PlazCode-Linux-1.26.0-development.zip','Linux'))
     verify_protected(windows,'windows');verify_protected(mac,'macos');verify_protected(linux,'linux')
     for name,value in windows.items():
         if name.startswith(('PlazCode/core/','PlazCode/providers/','PlazCode/PlazCode-Extension/')) and not name.endswith(('plazcode-installation-integrity.json','production-build.json','plazcode-bootstrap.json')):assert mac[name][0]==value[0]==linux[name][0],name
-    firefox=firefox_text(unpack_package(find('PlazCode-Firefox-1.25.3-development.zip','Windows')))
-    other=firefox_text(unpack_package(find('PlazCode-Firefox-1.25.3-development.zip','macOS')))
+    firefox=firefox_text(unpack_package(find('PlazCode-Firefox-1.26.0-development.zip','Windows')))
+    other=firefox_text(unpack_package(find('PlazCode-Firefox-1.26.0-development.zip','macOS')))
     assert {n:v[0] for n,v in firefox.items()}=={n:v[0] for n,v in other.items()}
-    other=firefox_text(unpack_package(find('PlazCode-Firefox-1.25.3-development.zip','Linux')))
+    other=firefox_text(unpack_package(find('PlazCode-Firefox-1.26.0-development.zip','Linux')))
     assert {n:v[0] for n,v in firefox.items()}=={n:v[0] for n,v in other.items()}
     # Reconstruct source from the exact validated checkout, without rebuilding native code
     # or distributing an archive. Both native runners' hash proofs must match it.
@@ -318,7 +318,7 @@ def main():
         desktop_paths=list((ROOT/'ci-artifacts/mac-desktop').rglob('mac-desktop-result.json'));assert len(desktop_paths)==1,desktop_paths
         desktop_path=desktop_paths[0]
         desktop=load(desktop_path)
-        verify_desktop(desktop,mac,find('PlazCode-macOS-1.25.3-development.zip','macOS'),base,os.environ['VALIDATION_RUN'])
+        verify_desktop(desktop,mac,find('PlazCode-macOS-1.26.0-development.zip','macOS'),base,os.environ['VALIDATION_RUN'])
     verify_overlay(source);verify_locales(source)
     if not quick:
         desktop_runs=list((ROOT/'ci-artifacts/mac-desktop').rglob('desktop-validation-run.json'));assert len(desktop_runs)==1
@@ -334,7 +334,7 @@ def main():
     scanned_package=find('defender-package-sha256.txt','Windows') if 'unavailable' not in defender.lower() and 'not enabled' not in defender.lower() else None
     if scanned_package:
         hashes=re.findall(r'\b[0-9A-Fa-f]{64}\b',scanned_package.read_text(encoding='utf-8-sig'))
-        assert hashlib.sha256(find('PlazCode-1.25.3-development.zip','Windows').read_bytes()).hexdigest() in [h.lower() for h in hashes]
+        assert hashlib.sha256(find('PlazCode-1.26.0-development.zip','Windows').read_bytes()).hexdigest() in [h.lower() for h in hashes]
         hashes=re.findall(r'\b[0-9A-Fa-f]{64}\b',find('defender-executable-sha256.txt','Windows').read_text(encoding='utf-8-sig'))
         assert hashlib.sha256(windows['PlazCode/PlazCode.exe'][0]).hexdigest() in [h.lower() for h in hashes]
     validation=f'''PlazCode {VERSION} — exact-source platform/browser gates{' (quick mode: separate Mac desktop lifetime test skipped)' if quick else ' and packaged macOS desktop lifetime checks'} passed before promotion.
@@ -396,10 +396,10 @@ Checksums and platform evidence are recorded in release-validation-{VERSION}.
         metadata.append({'file':name,'platform':platform,'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()})
     write_json(ROOT/'release-metadata.json',metadata);byplatform={m['platform']:m for m in metadata}
     sys.path.insert(0,str(ROOT));from release_feed import compact_feed
-    for path,platform in [('latest.json','windows'),('latest-macos.json','macos'),('latest-linux.json','linux')]:
-        # The Linux feed is new in 1.25.3; the Windows and Mac feeds keep their exact shape (CLAUDE.md rule 1).
-        feed=load(ROOT/path) if (ROOT/path).exists() or platform!='linux' else {};feed.pop('security',None) if platform=='linux' else None;feed.update(version=VERSION,desktop_version=VERSION,url='https://raw.githubusercontent.com/stoveez/PlazCode/main/'+byplatform[platform]['file'],sha256=byplatform[platform]['sha256'])
-        if platform=='windows':feed['platforms']['macos'].update(url='https://raw.githubusercontent.com/stoveez/PlazCode/main/'+byplatform['macos']['file'],sha256=byplatform['macos']['sha256'])
+    for path,platform in [('latest.json','windows'),('latest-macos.json','macos'),('latest-linux.json','linux'),('after-1.26-windows.json','windows'),('after-1.26-macos.json','macos'),('after-1.26-linux.json','linux')]:
+        # The Linux feed is new in 1.25.3; after-1.26-*.json are seeded for the 1.26 signing transition.
+        feed=load(ROOT/path) if (ROOT/path).exists() and platform!='linux' and not path.startswith('after-1.26-') else {};feed.pop('security',None);feed.update(version=VERSION,desktop_version=VERSION,url='https://raw.githubusercontent.com/stoveez/PlazCode/main/'+byplatform[platform]['file'],sha256=byplatform[platform]['sha256'])
+        if path=='latest.json':feed['platforms']['macos'].update(url='https://raw.githubusercontent.com/stoveez/PlazCode/main/'+byplatform['macos']['file'],sha256=byplatform['macos']['sha256'])
         write_json(ROOT/path,compact_feed(feed,notes))
         subprocess.run(['node',str(ROOT/'development/1.25.3/protection.mjs'),'sign-update',str(ROOT/path),platform],check=True)
     # The one-line Linux installer is published next to the feeds, byte for byte the validated one.
@@ -413,7 +413,7 @@ Checksums and platform evidence are recorded in release-validation-{VERSION}.
     retain_decoder_maps(evidence)
     for name in ['run.json','jobs.json']:shutil.copy2(ROOT/'ci-artifacts'/name,evidence/name)
     for name in ['defender-result.txt','defender-package-sha256.txt','defender-engine.json','defender-executable-sha256.txt','windows-signature.txt']:
-        matches=list((ROOT/'ci-artifacts/plazcode-1.25.3-Windows-validation').rglob(name))
+        matches=list((ROOT/'ci-artifacts/plazcode-1.26.0-Windows-validation').rglob(name))
         if matches:shutil.copy2(matches[0],evidence/name)
     if not quick:
         shutil.copy2(desktop_path,evidence/'mac-desktop-result.json')
