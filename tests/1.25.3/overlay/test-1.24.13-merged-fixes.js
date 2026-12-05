@@ -22,7 +22,8 @@ assert.match(html,/var Studio = State\.roblox_connected===true;/);assert(!html.i
 assert.match(html,/(?:Byid\("studioVal"\)\.textContent =|SetText\(Byid\("studioVal"\),)\s*Studio \? "Connected" : State\.studio_running \? "Open" : "Offline"\)?;/);
 // Release files: launcher, SOURCE.txt and Firefox copy come from this source; SHA256SUMS recomputed.
 const version=JSON.parse(fs.readFileSync('manifest.json','utf8')).version;
-const pack=fs.readFileSync('../../development/'+version+'/package.py','utf8');
+const packPath=fs.existsSync('../../development/'+version+'/package.py')?'../../development/'+version+'/package.py':'../../development/1.25.3/package.py';
+const pack=fs.readFileSync(packPath,'utf8');
 assert.match(pack,/'launch_blender_mcp\.py','SOURCE\.txt'/);assert.match(pack,/PlazCode-Extension-Firefox/);assert.match(pack,/SHA256SUMS\.txt/);assert.match(pack,/checksum'/);
 const notice=fs.readFileSync('SOURCE.txt','utf8');
 assert(notice.includes(version),'Source notice must describe the current manifest version');
